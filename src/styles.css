@@ -29,3 +29,44 @@
 h1 {
   text-align: center;
 }
+/* Scrollbars in the antd primary color; AntdThemeContext sets the variables on each theme change. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--scrollbar-thumb, #91caff);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover, #1677ff);
+}
+
+/* Antd tables and splitter panels set scrollbar-color / scrollbar-width, which disables ::-webkit-scrollbar
+   in Chromium; reset them so these match too. */
+body .ant-table-wrapper .ant-table,
+body .ant-splitter .ant-splitter-panel {
+  scrollbar-color: auto;
+  scrollbar-width: auto;
+}
+
+/* Firefox has no ::-webkit-scrollbar: it gets a thin scrollbar in the same color. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb, #91caff) transparent;
+  }
+
+  body .ant-table-wrapper .ant-table,
+  body .ant-splitter .ant-splitter-panel {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb, #91caff) transparent;
+  }
+}

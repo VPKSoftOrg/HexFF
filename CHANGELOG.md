@@ -6,6 +6,12 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.8.3] - 2026-12-01
+
+### Changed
+- Scrollbars match antd: an 8 px rounded thumb in the theme's primary color (lighter in light mode, stronger in
+  dark mode), no track, for vertical and horizontal scrollbars.
+
 ## [0.8.2] - 2026-11-25
 
 ### Fixed
