@@ -3,7 +3,10 @@ use serde_derive::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// The software settings.
+///
+/// Missing fields take their default values, so settings files written by older versions still load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppConfig {
     /// The current application locale used by the i18next library
     locale: String,
@@ -15,6 +18,8 @@ pub struct AppConfig {
     error: bool,
     /// An error message if one occurred.
     error_message: String,
+    /// A value indicating whether the inspectors read multi-byte values in big-endian byte order.
+    big_endian: bool,
 }
 
 // The default value for the application configuration.
@@ -26,6 +31,7 @@ impl ::std::default::Default for AppConfig {
             error: false,
             error_message: "".to_string(),
             dark_mode: false,
+            big_endian: false,
         }
     }
 }
@@ -109,6 +115,7 @@ mod tests {
             locale: "fi".to_string(),
             save_window_state: true,
             dark_mode: true,
+            big_endian: true,
             ..AppConfig::default()
         };
 
@@ -127,6 +134,28 @@ mod tests {
         assert!(!config.error_message.is_empty());
         assert_eq!(config.locale, "en");
         assert!(!config.dark_mode);
+    }
+
+    #[test]
+    fn file_from_an_older_version_loads_with_defaults_for_new_fields() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        fs::write(
+            &path,
+            "locale = \"fi\"
+save_window_state = true
+dark_mode = true
+error = false
+error_message = \"\"
+",
+        )
+        .unwrap();
+
+        let config = load_from(&path);
+        assert!(!config.error, "{}", config.error_message);
+        assert_eq!(config.locale, "fi");
+        assert!(config.dark_mode);
+        assert!(!config.big_endian);
     }
 
     #[test]
@@ -152,6 +181,7 @@ mod tests {
         assert_eq!(
             keys,
             [
+                "big_endian",
                 "dark_mode",
                 "error",
                 "error_message",

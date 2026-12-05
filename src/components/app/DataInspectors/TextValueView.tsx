@@ -1,4 +1,4 @@
-import { Select, Switch } from "antd";
+import { Select } from "antd";
 import classNames from "classnames";
 import type { JSX } from "react";
 import * as React from "react";
@@ -7,6 +7,8 @@ import { useTranslate } from "../../../localization/Localization";
 import type { TextDataInPosition } from "../../../utilities/app/TauriWrappers";
 import { CharacterMode, type CommonProps, encodingLookupOptions } from "../../Types";
 import { BYTES_PER_ROW as columns } from "../HexView/HexNavigation";
+import { encodingHasByteOrder } from "./ByteOrder";
+import { ByteOrderSwitch } from "./ByteOrderSwitch";
 
 /**
  * The props for the {@link TextValueView} component.
@@ -14,6 +16,10 @@ import { BYTES_PER_ROW as columns } from "../HexView/HexNavigation";
 type TextValueViewProps = {
     rows: number;
     value: TextDataInPosition | undefined;
+    /** A value indicating whether UTF-16 and UTF-32 are decoded in big-endian order. */
+    bigEndian: boolean;
+    /** Occurs when the user changes the byte order. */
+    onBigEndianChange: (bigEndian: boolean) => void;
 } & CommonProps;
 
 /**
@@ -25,10 +31,11 @@ let TextValueView = ({
     className, //
     rows,
     value,
+    bigEndian,
+    onBigEndianChange,
 }: TextValueViewProps) => {
     const [characterMode, setCharacterMode] = React.useState(CharacterMode.Ascii);
     const { translate } = useTranslate();
-    const [bigEndian, setBigEndian] = React.useState(false);
 
     const tableMemo = React.useMemo(() => {
         const result: JSX.Element[] = [];
@@ -46,10 +53,6 @@ let TextValueView = ({
         return result;
     }, [bigEndian, characterMode, rows, value]);
 
-    const onSwitchChange = React.useCallback((checked: boolean) => {
-        setBigEndian(checked);
-    }, []);
-
     return (
         <div //
             className={classNames(TextValueView.name, className)}
@@ -63,17 +66,14 @@ let TextValueView = ({
                     options={encodingLookupOptions}
                 />
             </div>
+            <ByteOrderSwitch //
+                bigEndian={bigEndian}
+                onChange={onBigEndianChange}
+                disabled={!encodingHasByteOrder(characterMode)}
+            />
             <table className="TextValueTable">
                 <tbody>{tableMemo}</tbody>
             </table>
-            <div className="EncodingSelect">
-                <div className="EncodingSelectLabel">{translate("bigEndian")}</div>
-                <Switch //
-                    className="Switch"
-                    checked={bigEndian}
-                    onChange={onSwitchChange}
-                />
-            </div>
         </div>
     );
 };

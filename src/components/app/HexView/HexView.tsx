@@ -1,4 +1,4 @@
-import { Slider, Switch, Tabs } from "antd";
+import { Slider, Tabs } from "antd";
 import classNames from "classnames";
 import * as React from "react";
 import { styled } from "styled-components";
@@ -18,6 +18,7 @@ import {
     undoEdit,
 } from "../../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../../Types";
+import { ByteOrderSwitch } from "../DataInspectors/ByteOrderSwitch";
 import { ByteValueView } from "../DataInspectors/ByteValueView";
 import { TextValueView } from "../DataInspectors/TextValueView";
 import { GoToOffsetPopup } from "./GoToOffsetPopup";
@@ -63,6 +64,10 @@ type HexViewProps = {
     /** Occurs when an edit, undo or redo changed the document. */
     onDocumentChange: (document: DocumentInfo) => void;
     hexUpperCase?: boolean;
+    /** A value indicating whether the inspectors read multi-byte values in big-endian order. */
+    bigEndian: boolean;
+    /** Occurs when the user changes the byte order. */
+    onBigEndianChange: (bigEndian: boolean) => void;
     notification: (
         type: NotificationType,
         title: string | Error | null | undefined,
@@ -194,6 +199,8 @@ let HexView = ({
     command,
     onDocumentChange,
     hexUpperCase = false,
+    bigEndian,
+    onBigEndianChange,
     notification,
 }: HexViewProps) => {
     const { translate } = useTranslate();
@@ -202,7 +209,6 @@ let HexView = ({
     const [visibleRows, setVisibleRows] = React.useState(1);
     const [activeColumn, setActiveColumn] = React.useState<HexColumn>("hex");
     const [focused, setFocused] = React.useState(false);
-    const [bigEndian, setBigEndian] = React.useState(false);
     const [goToOpen, setGoToOpen] = React.useState(false);
     const [editMode, setEditMode] = React.useState<EditMode>("overwrite");
     const [nibble, setNibble] = React.useState<0 | 1>(0);
@@ -768,18 +774,22 @@ let HexView = ({
                         key: "data",
                         children: (
                             <div>
+                                <ByteOrderSwitch bigEndian={bigEndian} onChange={onBigEndianChange} />
                                 <ByteValueView value={cursorData} bigEndian={bigEndian} />
-                                <div>
-                                    {translate("bigEndian")}
-                                    <Switch className="Switch" checked={bigEndian} onChange={setBigEndian} />
-                                </div>
                             </div>
                         ),
                     },
                     {
                         label: translate("textInspector"),
                         key: "text",
-                        children: <TextValueView rows={visibleRows} value={visibleData?.text} />,
+                        children: (
+                            <TextValueView
+                                rows={visibleRows}
+                                value={visibleData?.text}
+                                bigEndian={bigEndian}
+                                onBigEndianChange={onBigEndianChange}
+                            />
+                        ),
                     },
                     {
                         label: translate("search"),
@@ -875,9 +885,6 @@ HexView = styled(HexView)`
         width: 370px;
         flex-shrink: 0;
         overflow: auto;
-    }
-    .Switch {
-        margin-left: 10px;
     }
 `;
 

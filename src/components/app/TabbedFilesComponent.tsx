@@ -23,6 +23,10 @@ export type TabbedFilesProps = {
     command: HexViewCommand | null;
     /** Occurs when an edit, undo or redo changed a document. */
     onDocumentChange: (document: DocumentInfo) => void;
+    /** A value indicating whether the inspectors read multi-byte values in big-endian order. */
+    bigEndian: boolean;
+    /** Occurs when the user changes the byte order. */
+    onBigEndianChange: (bigEndian: boolean) => void;
     notification: (
         type: NotificationType,
         title: string | Error | null | undefined,
@@ -45,6 +49,8 @@ let TabbedFiles = ({
     onCloseFile,
     command,
     onDocumentChange,
+    bigEndian,
+    onBigEndianChange,
     notification,
 }: TabbedFilesProps) => {
     const items = React.useMemo(() => {
@@ -63,11 +69,13 @@ let TabbedFiles = ({
                         isActive={f.id === activeFileId}
                         command={command}
                         onDocumentChange={onDocumentChange}
+                        bigEndian={bigEndian}
+                        onBigEndianChange={onBigEndianChange}
                     />
                 ),
             };
         });
-    }, [activeFileId, command, notification, onDocumentChange, openFiles]);
+    }, [activeFileId, bigEndian, command, notification, onBigEndianChange, onDocumentChange, openFiles]);
 
     const onTabChange = React.useCallback(
         (key: string) => {

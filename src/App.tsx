@@ -507,6 +507,16 @@ let App = () => {
         [setTheme]
     );
 
+    // The byte order is shared by the inspectors of all views and saved with the settings.
+    const onBigEndianChange = React.useCallback(
+        (bigEndian: boolean) => {
+            if (settings) {
+                void updateSettings({ ...settings, big_endian: bigEndian });
+            }
+        },
+        [settings, updateSettings]
+    );
+
     // Don't render the app if the settings are not loaded yet.
     if (!settingsLoaded || settings === null) {
         return <div>Loading...</div>;
@@ -542,6 +552,8 @@ let App = () => {
                     onCloseFile={onCloseFile}
                     command={viewCommand}
                     onDocumentChange={onDocumentChange}
+                    bigEndian={settings.big_endian ?? false}
+                    onBigEndianChange={onBigEndianChange}
                     notification={notification}
                 />
             </div>
