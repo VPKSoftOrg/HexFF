@@ -6,25 +6,26 @@ import { useAntdToken } from "../../../context/AntdThemeContext";
 import type { NotificationType } from "../../../hooks/UseNotify";
 import { useTranslate } from "../../../localization/Localization";
 import {
-    type DataInPositionResult,
+    type DataInPosition,
     type DocumentInfo,
     editDocument,
     inspectData,
     inspectText,
     readRange,
     redoEdit,
-    type TextDataInPosition,
+    type TextInspectorEncoding,
     type UndoResult,
     undoEdit,
 } from "../../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../../Types";
-import { ByteOrderSwitch } from "../DataInspectors/ByteOrderSwitch";
-import { ByteValueView } from "../DataInspectors/ByteValueView";
-import { TextValueView } from "../DataInspectors/TextValueView";
+import { DataInspectorView } from "../DataInspectors/DataInspectorView";
+import { type InspectorSettings, textPhase } from "../DataInspectors/InspectorSettings";
+import { type LoadedText, TextInspectorView } from "../DataInspectors/TextInspectorView";
 import { GoToOffsetPopup } from "./GoToOffsetPopup";
 import { type BytePointerKind, type HexColumn, HexGrid, type LoadedBytes, ROW_HEIGHT } from "./HexGrid";
 import {
     BYTES_PER_ROW,
+    type ByteRange,
     clampTopRow,
     formatOffset,
     type HexViewState,
@@ -64,10 +65,10 @@ type HexViewProps = {
     /** Occurs when an edit, undo or redo changed the document. */
     onDocumentChange: (document: DocumentInfo) => void;
     hexUpperCase?: boolean;
-    /** A value indicating whether the inspectors read multi-byte values in big-endian order. */
-    bigEndian: boolean;
-    /** Occurs when the user changes the byte order. */
-    onBigEndianChange: (bigEndian: boolean) => void;
+    /** The inspector preferences shared by all views. */
+    inspectorSettings: InspectorSettings;
+    /** Occurs when the user changes an inspector preference. */
+    onInspectorSettingsChange: (changes: Partial<InspectorSettings>) => void;
     notification: (
         type: NotificationType,
         title: string | Error | null | undefined,
@@ -98,8 +99,8 @@ const HEX_DIGIT = /^[\da-f]$/i;
 const formatNumber = (value: number, fileSize: number) => `0x${formatOffset(value, fileSize)} (${value})`;
 
 /**
- * Loads the visible bytes and their text decoding. Only the result of the latest request is used,
- * so fast scrolling never shows older data after newer data. `version` reloads after edits.
+ * Loads the visible bytes. Only the result of the latest request is used, so fast scrolling never
+ * shows older data after newer data. `version` reloads after edits.
  */
 const useVisibleData = (
     fileId: number,
@@ -108,7 +109,7 @@ const useVisibleData = (
     version: number,
     onError: (error: Error) => void
 ) => {
-    const [data, setData] = React.useState<(LoadedBytes & { text: TextDataInPosition }) | null>(null);
+    const [data, setData] = React.useState<LoadedBytes | null>(null);
     const requestId = React.useRef(0);
 
     // Ignore results that arrive after the view is gone (e.g. its document was just closed).
@@ -125,10 +126,10 @@ const useVisibleData = (
         if (length <= 0) {
             return;
         }
-        Promise.all([readRange(fileId, offset, length), inspectText(fileId, offset, length)])
-            .then(([bytes, text]) => {
+        readRange(fileId, offset, length)
+            .then(bytes => {
                 if (id === requestId.current) {
-                    setData({ offset, bytes, text });
+                    setData({ offset, bytes });
                 }
             })
             .catch((error: Error) => {
@@ -141,6 +142,55 @@ const useVisibleData = (
     return data;
 };
 
+/** The text decoding options of {@link useVisibleText}. */
+type TextOptions = { encoding: TextInspectorEncoding; bigEndian: boolean; phase: number };
+
+/**
+ * Decodes the visible bytes as text for the text inspector while `enabled`, using only the result of
+ * the latest request.
+ */
+const useVisibleText = (
+    fileId: number,
+    offset: number,
+    length: number,
+    version: number,
+    { encoding, bigEndian, phase }: TextOptions,
+    enabled: boolean,
+    onError: (error: Error) => void
+) => {
+    const [text, setText] = React.useState<LoadedText | null>(null);
+    const requestId = React.useRef(0);
+
+    // Ignore results that arrive after the view is gone (e.g. its document was just closed).
+    React.useEffect(
+        () => () => {
+            requestId.current++;
+        },
+        []
+    );
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is a reload trigger.
+    React.useEffect(() => {
+        const id = ++requestId.current;
+        if (!enabled || length <= 0) {
+            return;
+        }
+        inspectText(fileId, offset, length, encoding, bigEndian, phase)
+            .then(cells => {
+                if (id === requestId.current) {
+                    setText({ offset, cells });
+                }
+            })
+            .catch((error: Error) => {
+                if (id === requestId.current) {
+                    onError(error);
+                }
+            });
+    }, [bigEndian, enabled, encoding, fileId, length, offset, onError, phase, version]);
+
+    return text;
+};
+
 /**
  * Loads the data inspector values at the cursor, using only the result of the latest request.
  */
@@ -149,9 +199,10 @@ const useCursorData = (
     cursor: number,
     fileSize: number,
     version: number,
+    bigEndian: boolean,
     onError: (error: Error) => void
 ) => {
-    const [data, setData] = React.useState<DataInPositionResult | undefined>();
+    const [data, setData] = React.useState<DataInPosition | undefined>();
     const requestId = React.useRef(0);
 
     // Ignore results that arrive after the view is gone (e.g. its document was just closed).
@@ -169,7 +220,7 @@ const useCursorData = (
             setData(undefined);
             return;
         }
-        inspectData(fileId, cursor)
+        inspectData(fileId, cursor, bigEndian)
             .then(result => {
                 if (id === requestId.current) {
                     setData(result);
@@ -180,7 +231,7 @@ const useCursorData = (
                     onError(error);
                 }
             });
-    }, [cursor, fileId, fileSize, onError, version]);
+    }, [bigEndian, cursor, fileId, fileSize, onError, version]);
 
     return data;
 };
@@ -199,8 +250,8 @@ let HexView = ({
     command,
     onDocumentChange,
     hexUpperCase = false,
-    bigEndian,
-    onBigEndianChange,
+    inspectorSettings,
+    onInspectorSettingsChange,
     notification,
 }: HexViewProps) => {
     const { translate } = useTranslate();
@@ -216,6 +267,8 @@ let HexView = ({
     const [inspectorTab, setInspectorTab] = React.useState("data");
     const [searchRequest, setSearchRequest] = React.useState<SearchRequest | null>(null);
     const [searchMatches, setSearchMatches] = React.useState<SearchMatches | null>(null);
+    /** The length of the data inspector value under the pointer, highlighted in the grid. */
+    const [hoverLength, setHoverLength] = React.useState<number | null>(null);
     const gridAreaRef = React.useRef<HTMLDivElement>(null);
     const focusRef = React.useRef<HTMLDivElement>(null);
     const wheelRemainder = React.useRef(0);
@@ -287,8 +340,40 @@ let HexView = ({
     // Both counters only grow, so their sum changes whenever the data must be read again.
     const dataVersion = version + generation;
     const visibleData = useVisibleData(fileId, topOffset, visibleRows * BYTES_PER_ROW, dataVersion, onReadError);
-    const cursorData = useCursorData(fileId, state.cursor, fileSize, dataVersion, onReadError);
+    const cursorData = useCursorData(
+        fileId,
+        state.cursor,
+        fileSize,
+        dataVersion,
+        inspectorSettings.bigEndian,
+        onReadError
+    );
+    const textOptions = React.useMemo(
+        () => ({
+            encoding: inspectorSettings.textEncoding,
+            bigEndian: inspectorSettings.bigEndian,
+            phase: textPhase(inspectorSettings, state.cursor),
+        }),
+        [inspectorSettings, state.cursor]
+    );
+    const visibleText = useVisibleText(
+        fileId,
+        topOffset,
+        visibleRows * BYTES_PER_ROW,
+        dataVersion,
+        textOptions,
+        inspectorTab === "text",
+        onReadError
+    );
     const selection = selectionRange(state, fileSize);
+
+    // The bytes of the data inspector value under the pointer.
+    const inspectRange = React.useMemo<ByteRange | null>(() => {
+        if (hoverLength === null || inspectorTab !== "data" || state.cursor >= fileSize) {
+            return null;
+        }
+        return { start: state.cursor, end: Math.min(state.cursor + hoverLength, fileSize) - 1 };
+    }, [fileSize, hoverLength, inspectorTab, state.cursor]);
 
     // The visible bytes that belong to a "find all" match, for highlighting.
     const highlights = React.useMemo(() => {
@@ -622,6 +707,25 @@ let HexView = ({
         [endTyping, enqueue, setViewState]
     );
 
+    /** Moves the cursor to a text inspector cell, keeping the keyboard focus in the grid. */
+    const onTextCellPointer = React.useCallback(
+        (offset: number, shift: boolean) => {
+            onBytePointer(offset, activeColumn, "down", shift);
+            focusRef.current?.focus();
+        },
+        [activeColumn, onBytePointer]
+    );
+
+    const onCopyValue = React.useCallback(
+        (text: string) => {
+            navigator.clipboard
+                .writeText(text)
+                .then(() => notification("success", translate("valueCopied", undefined, { value: text }), 2))
+                .catch((error: unknown) => notification("error", translate("copyFailed", undefined, { error })));
+        },
+        [notification, translate]
+    );
+
     const onSliderChange = React.useCallback(
         (value: number) => {
             setViewState(current => scrollTo(current, value, sizeRef.current, visibleRowsRef.current));
@@ -694,6 +798,7 @@ let HexView = ({
         "--hex-cursor-color": token.colorTextLightSolid,
         "--hex-selection-bg": token.colorPrimaryBorder,
         "--hex-match-bg": token.colorWarningBorder,
+        "--hex-inspect-bg": token.colorSuccessBorder,
         "--hex-offset-color": token.colorTextSecondary,
         "--hex-header-color": token.colorTextSecondary,
         "--hex-focus-border": token.colorPrimaryBorder,
@@ -725,6 +830,7 @@ let HexView = ({
                                 cursorNibble={nibble}
                                 selection={selection}
                                 highlights={highlights}
+                                inspectRange={inspectRange}
                                 activeColumn={activeColumn}
                                 focused={focused}
                                 upperCase={hexUpperCase}
@@ -773,21 +879,29 @@ let HexView = ({
                         label: translate("dataInspector"),
                         key: "data",
                         children: (
-                            <div>
-                                <ByteOrderSwitch bigEndian={bigEndian} onChange={onBigEndianChange} />
-                                <ByteValueView value={cursorData} bigEndian={bigEndian} />
-                            </div>
+                            <DataInspectorView
+                                value={cursorData}
+                                settings={inspectorSettings}
+                                onSettingsChange={onInspectorSettingsChange}
+                                onHoverLength={setHoverLength}
+                                onCopy={onCopyValue}
+                            />
                         ),
                     },
                     {
                         label: translate("textInspector"),
                         key: "text",
                         children: (
-                            <TextValueView
+                            <TextInspectorView
+                                offset={topOffset}
                                 rows={visibleRows}
-                                value={visibleData?.text}
-                                bigEndian={bigEndian}
-                                onBigEndianChange={onBigEndianChange}
+                                fileSize={fileSize}
+                                text={visibleText}
+                                cursor={state.cursor}
+                                selection={selection}
+                                settings={inspectorSettings}
+                                onSettingsChange={onInspectorSettingsChange}
+                                onCellPointer={onTextCellPointer}
                             />
                         ),
                     },

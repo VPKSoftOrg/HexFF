@@ -6,6 +6,30 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.9.0] - 2026-12-05
+
+### Added
+- Data inspector: choose the shown types with the button beside the byte order switch; the choice is saved.
+  The less common types are hidden by default.
+- Data inspector types: binary and octal byte, 24-bit and LEB128 integers, half precision (f16) and bfloat16
+  floats, Unix time (32 and 64-bit), Windows FILETIME, DOS date and time, and GUID.
+- Data inspector: hovering a row highlights its bytes in the grid, and clicking a row copies the value.
+- Text inspector encodings: ISO-8859-1, -2, -5, -7 and -15, Windows-1250 to -1254 and -1257, KOI8-R, IBM866,
+  Mac OS Roman and EBCDIC 037. The encoding list is searchable and the chosen encoding is saved.
+- Text inspector: "Align to cursor" decodes UTF-16 and UTF-32 from the cursor's offset, for text at odd offsets.
+- Text inspector: the cursor and the selection are shown, and clicking a cell moves the cursor
+  (Shift extends the selection).
+
+### Changed
+- Floating point values show without an exponent unless they are very large or small (`1.5` instead of `1.5e0`).
+- The text inspector decodes only the chosen encoding, and only while its tab is open.
+- Text inspector: bytes that don't decode show as a dimmed dot, so they can be told from a real `.`; wide
+  characters no longer push the columns out of line.
+
+### Fixed
+- The text inspector decodes a character that starts above the view (UTF-8, or a UTF-16 surrogate pair) instead
+  of showing its remaining bytes as invalid.
+
 ## [0.8.4] - 2026-12-05
 
 ### Fixed

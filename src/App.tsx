@@ -4,6 +4,11 @@ import * as React from "react";
 import { useState } from "react";
 import { styled } from "styled-components";
 import "./App.css";
+import {
+    type InspectorSettings,
+    inspectorSettingsFrom,
+    withInspectorSettings,
+} from "./components/app/DataInspectors/InspectorSettings";
 import type { HexViewCommand } from "./components/app/HexView/HexView";
 import { TabbedFiles } from "./components/app/TabbedFilesComponent";
 import { WindowTitle } from "./components/app/WindowTitle";
@@ -507,18 +512,19 @@ let App = () => {
         [setTheme]
     );
 
-    // The byte order is shared by the inspectors of all views and saved with the settings.
-    const onBigEndianChange = React.useCallback(
-        (bigEndian: boolean) => {
-            if (settings) {
-                void updateSettings({ ...settings, big_endian: bigEndian });
+    // The inspector preferences are shared by all views and saved with the settings.
+    const inspectorSettings = React.useMemo(() => (settings ? inspectorSettingsFrom(settings) : null), [settings]);
+    const onInspectorSettingsChange = React.useCallback(
+        (changes: Partial<InspectorSettings>) => {
+            if (settings && inspectorSettings) {
+                void updateSettings(withInspectorSettings(settings, { ...inspectorSettings, ...changes }));
             }
         },
-        [settings, updateSettings]
+        [inspectorSettings, settings, updateSettings]
     );
 
     // Don't render the app if the settings are not loaded yet.
-    if (!settingsLoaded || settings === null) {
+    if (!settingsLoaded || settings === null || inspectorSettings === null) {
         return <div>Loading...</div>;
     }
 
@@ -552,8 +558,8 @@ let App = () => {
                     onCloseFile={onCloseFile}
                     command={viewCommand}
                     onDocumentChange={onDocumentChange}
-                    bigEndian={settings.big_endian ?? false}
-                    onBigEndianChange={onBigEndianChange}
+                    inspectorSettings={inspectorSettings}
+                    onInspectorSettingsChange={onInspectorSettingsChange}
                     notification={notification}
                 />
             </div>

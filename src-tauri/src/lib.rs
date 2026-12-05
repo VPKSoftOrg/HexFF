@@ -5,10 +5,7 @@ use config::{get_app_config, set_app_config, AppConfig};
 use documents::{
     lock_document, Document, DocumentId, DocumentInfo, DocumentStore, SaveResult, MAX_READ_LENGTH,
 };
-use inspect::{
-    inspect_data as inspect_data_bytes, inspect_text as inspect_text_bytes, DataInPosition,
-    TextDataInPosition, DATA_INSPECTOR_LENGTH,
-};
+use inspect::{inspect_data as inspect_data_bytes, DataInPosition, DATA_INSPECTOR_LENGTH};
 use launch::{request_open, PendingOpens};
 use recent::{recent_files_path, RecentFile, RecentFiles};
 use search::{SearchDirection, SearchOptions, SearchQuery, SearchResult};
@@ -18,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
+use text::{decode_text, TextInspectorEncoding, TEXT_LOOKBACK};
 
 mod config;
 mod documents;
@@ -27,6 +25,7 @@ mod launch;
 mod piece_table;
 mod recent;
 mod search;
+mod text;
 
 pub fn run() {
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -186,33 +185,41 @@ async fn read_range(
     Ok(Response::new(bytes))
 }
 
-/// Interprets the bytes at `offset` as numbers and characters for the data inspector.
+/// Interprets the bytes at `offset` as numbers, characters and other types in one byte order for
+/// the data inspector.
 #[tauri::command]
 async fn inspect_data(
     id: DocumentId,
     offset: u64,
+    big_endian: bool,
     store: State<'_, DocumentStore>,
 ) -> Result<DataInPosition, String> {
     let bytes = read_document(&store, id, offset, DATA_INSPECTOR_LENGTH).await?;
-    Ok(inspect_data_bytes(&bytes))
+    Ok(inspect_data_bytes(&bytes, big_endian))
 }
 
-/// Decodes `length` bytes starting at `offset` as text for the text inspector.
+/// Decodes `length` bytes starting at `offset` as text in one encoding for the text inspector,
+/// one cell per byte (see [`decode_text`]). A few bytes before `offset` are read too, so a
+/// character that starts above the range is decoded.
 #[tauri::command]
 async fn inspect_text(
     id: DocumentId,
     offset: u64,
     length: usize,
+    encoding: TextInspectorEncoding,
+    big_endian: bool,
+    phase: usize,
     store: State<'_, DocumentStore>,
-) -> Result<TextDataInPosition, String> {
+) -> Result<Vec<Option<String>>, String> {
     if length > MAX_READ_LENGTH {
         return Err(format!(
             "Read length {length} exceeds the maximum of {MAX_READ_LENGTH} bytes"
         ));
     }
 
-    let bytes = read_document(&store, id, offset, length).await?;
-    Ok(inspect_text_bytes(&bytes))
+    let skip = offset.min(TEXT_LOOKBACK as u64) as usize;
+    let bytes = read_document(&store, id, offset - skip as u64, length + skip).await?;
+    Ok(decode_text(&bytes, skip, encoding, big_endian, phase))
 }
 
 /// The result of undo or redo: the updated document and the offset of the change, if there was one.

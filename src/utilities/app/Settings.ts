@@ -21,6 +21,15 @@ export type Settings = {
      * Missing in settings cached by an older version.
      */
     big_endian?: boolean;
+    /** The text inspector's encoding. Missing in settings cached by an older version. */
+    text_encoding?: string;
+    /** A value indicating whether the text inspector aligns UTF-16 and UTF-32 decoding to the cursor. */
+    text_align_to_cursor?: boolean;
+    /**
+     * The data inspector types the user has hidden, as `DataInPosition` keys. Missing in settings cached by
+     * an older version.
+     */
+    hidden_data_types?: string[];
 };
 
 /**

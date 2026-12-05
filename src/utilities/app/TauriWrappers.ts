@@ -42,57 +42,81 @@ type UndoResult = {
     offset: number | null;
 };
 
-/**
- * The bytes at a file position interpreted as numbers and characters in little and big endian.
- * A value is `null` when there are not enough bytes left in the file for its type.
- */
-type DataInPositionResult = {
-    value_le_u8: string | null;
-    value_le_i8: string | null;
-    value_le_u16: string | null;
-    value_le_i16: string | null;
-    value_le_u32: string | null;
-    value_le_i32: string | null;
-    value_le_u64: string | null;
-    value_le_i64: string | null;
-    value_le_u128: string | null;
-    value_le_i128: string | null;
-    value_le_f32: string | null;
-    value_le_f64: string | null;
-    char_le_ascii: string | null;
-    char_le_utf8: string | null;
-    char_le_utf16: string | null;
-    char_le_utf32: string | null;
-    value_be_u8: string | null;
-    value_be_i8: string | null;
-    value_be_u16: string | null;
-    value_be_i16: string | null;
-    value_be_u32: string | null;
-    value_be_i32: string | null;
-    value_be_u64: string | null;
-    value_be_i64: string | null;
-    value_be_u128: string | null;
-    value_be_i128: string | null;
-    value_be_f32: string | null;
-    value_be_f64: string | null;
-    char_be_ascii: string | null;
-    char_be_utf8: string | null;
-    char_be_utf16: string | null;
-    char_be_utf32: string | null;
+/** One data inspector value: its text and the number of bytes it was read from. */
+type InspectedValue = {
+    text: string;
+    length: number;
 };
 
+/** The data inspector's types, in the order of `DataInPosition` in `inspect.rs`. */
+const DATA_TYPES = [
+    "binary",
+    "octal",
+    "u8",
+    "i8",
+    "u16",
+    "i16",
+    "u24",
+    "i24",
+    "u32",
+    "i32",
+    "u64",
+    "i64",
+    "u128",
+    "i128",
+    "uleb128",
+    "sleb128",
+    "f16",
+    "bf16",
+    "f32",
+    "f64",
+    "ascii",
+    "utf8",
+    "utf16",
+    "utf32",
+    "unixTime32",
+    "unixTime64",
+    "fileTime",
+    "dosDateTime",
+    "guid",
+] as const;
+
+/** A data inspector type. */
+type DataType = (typeof DATA_TYPES)[number];
+
 /**
- * A range of bytes decoded as text, one cell per byte. A character is placed in the cell of its
- * first byte and the cells of its remaining bytes are empty.
+ * The bytes at a file position interpreted as different types in one byte order. A value is `null` when
+ * there are not enough bytes left in the file for its type, or the bytes aren't a valid value of it.
  */
-type TextDataInPosition = {
-    text_ascii: string[];
-    text_utf8: string[];
-    text_le_utf16: string[];
-    text_be_utf16: string[];
-    text_le_utf32: string[];
-    text_be_utf32: string[];
-};
+type DataInPosition = Record<DataType, InspectedValue | null>;
+
+/** A text encoding of the text inspector; the names match `TextInspectorEncoding` in `text.rs`. */
+type TextInspectorEncoding =
+    | "ascii"
+    | "latin1"
+    | "windows-1250"
+    | "windows-1251"
+    | "windows-1252"
+    | "windows-1253"
+    | "windows-1254"
+    | "windows-1257"
+    | "iso-8859-2"
+    | "iso-8859-5"
+    | "iso-8859-7"
+    | "iso-8859-15"
+    | "koi8-r"
+    | "ibm866"
+    | "macintosh"
+    | "ibm037"
+    | "utf-8"
+    | "utf-16"
+    | "utf-32";
+
+/**
+ * A text inspector cell, one per byte: the character starting at the byte, `""` for the remaining bytes of
+ * a character, or `null` for a byte that doesn't decode or is a control character.
+ */
+type TextCell = string | null;
 
 /**
  * Calls a backend command and converts a rejection into an `Error`.
@@ -141,22 +165,34 @@ const readRange = async (id: number, offset: number, length: number) => {
 };
 
 /**
- * Interprets the bytes at a file offset as numbers and characters for the data inspector.
+ * Interprets the bytes at a file offset as different types for the data inspector.
  * @param id The document identifier.
  * @param offset The file offset.
+ * @param bigEndian A value indicating whether to read multi-byte values in big-endian order.
  * @returns The interpreted values.
  */
-const inspectData = (id: number, offset: number) => invokeCommand<DataInPositionResult>("inspect_data", { id, offset });
+const inspectData = (id: number, offset: number, bigEndian: boolean) =>
+    invokeCommand<DataInPosition>("inspect_data", { id, offset, bigEndian });
 
 /**
- * Decodes a range of bytes as text for the text inspector.
+ * Decodes a range of bytes as text in one encoding for the text inspector.
  * @param id The document identifier.
  * @param offset The file offset to start from.
  * @param length The number of bytes to decode.
+ * @param encoding The text encoding.
+ * @param bigEndian A value indicating whether UTF-16 and UTF-32 are big-endian.
+ * @param phase For UTF-16 and UTF-32, the number of bytes (less than the unit size) to move the decoding
+ * start by, so text at an unaligned offset can be read.
  * @returns The decoded text, one cell per byte.
  */
-const inspectText = (id: number, offset: number, length: number) =>
-    invokeCommand<TextDataInPosition>("inspect_text", { id, offset, length });
+const inspectText = (
+    id: number,
+    offset: number,
+    length: number,
+    encoding: TextInspectorEncoding,
+    bigEndian: boolean,
+    phase: number
+) => invokeCommand<TextCell[]>("inspect_text", { id, offset, length, encoding, bigEndian, phase });
 
 /**
  * Replaces bytes in an open document. Overwriting, inserting and deleting are all replacements.
@@ -310,8 +346,10 @@ const onSearchProgress = (callback: (progress: SearchProgress) => void): Promise
     listen<SearchProgress>("search-progress", event => callback(event.payload));
 
 export type {
-    DataInPositionResult,
+    DataInPosition,
+    DataType,
     DocumentInfo,
+    InspectedValue,
     NumberKind,
     RecentFile,
     SaveOutcome,
@@ -319,8 +357,9 @@ export type {
     SearchProgress,
     SearchQuery,
     SearchResult,
-    TextDataInPosition,
+    TextCell,
     TextEncoding,
+    TextInspectorEncoding,
     UndoResult,
 };
 export {
@@ -328,6 +367,7 @@ export {
     checkFileChanged,
     clearRecentFiles,
     closeFile,
+    DATA_TYPES,
     editDocument,
     getOpenFiles,
     getRecentFiles,
