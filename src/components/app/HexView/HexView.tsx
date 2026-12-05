@@ -8,7 +8,9 @@ import { useTranslate } from "../../../localization/Localization";
 import {
     type DataInPosition,
     type DocumentInfo,
+    type EditableDataType,
     editDocument,
+    encodeValue,
     inspectData,
     inspectText,
     readRange,
@@ -19,7 +21,7 @@ import {
 } from "../../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../../Types";
 import { DataInspectorView } from "../DataInspectors/DataInspectorView";
-import { type InspectorSettings, textPhase } from "../DataInspectors/InspectorSettings";
+import { encodeErrorMessage, type InspectorSettings, textPhase } from "../DataInspectors/InspectorSettings";
 import { type LoadedText, TextInspectorView } from "../DataInspectors/TextInspectorView";
 import { GoToOffsetPopup } from "./GoToOffsetPopup";
 import { type BytePointerKind, type HexColumn, HexGrid, type LoadedBytes, ROW_HEIGHT } from "./HexGrid";
@@ -726,6 +728,42 @@ let HexView = ({
         [notification, translate]
     );
 
+    /**
+     * Writes a value edited in the data inspector at the cursor, in the inspector's byte order: over the
+     * bytes at the cursor in overwrite mode (appending past the end), before them in insert mode. The
+     * edit is one undo step.
+     * @returns `null` when the value was written, otherwise the message telling why it wasn't.
+     */
+    const onValueEdit = React.useCallback(
+        async (type: EditableDataType, text: string): Promise<string | null> => {
+            try {
+                const encoded = await encodeValue(type, text, inspectorSettings.bigEndian);
+                if (encoded.status === "invalid") {
+                    return encodeErrorMessage(encoded.reason, translate);
+                }
+                const { bytes } = encoded;
+                return await new Promise<string | null>((resolve, reject) => {
+                    enqueue(async () => {
+                        try {
+                            endTyping();
+                            const offset = stateRef.current.cursor;
+                            const insert = editModeRef.current === "insert";
+                            await applyEdit(offset, insert ? 0 : bytes.length, bytes, false);
+                            placeCursor(offset);
+                            focusRef.current?.focus();
+                            resolve(null);
+                        } catch (error) {
+                            reject(error);
+                        }
+                    });
+                });
+            } catch (error) {
+                return translate("fileEditFailed", undefined, { error });
+            }
+        },
+        [applyEdit, endTyping, enqueue, inspectorSettings.bigEndian, placeCursor, translate]
+    );
+
     const onSliderChange = React.useCallback(
         (value: number) => {
             setViewState(current => scrollTo(current, value, sizeRef.current, visibleRowsRef.current));
@@ -881,10 +919,12 @@ let HexView = ({
                         children: (
                             <DataInspectorView
                                 value={cursorData}
+                                cursor={state.cursor}
                                 settings={inspectorSettings}
                                 onSettingsChange={onInspectorSettingsChange}
                                 onHoverLength={setHoverLength}
                                 onCopy={onCopyValue}
+                                onEdit={onValueEdit}
                             />
                         ),
                     },

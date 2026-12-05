@@ -1,6 +1,13 @@
 import type { LocalizationNames } from "../../../localization/Localization";
 import type { Settings } from "../../../utilities/app/Settings";
-import { DATA_TYPES, type DataType, type TextInspectorEncoding } from "../../../utilities/app/TauriWrappers";
+import {
+    DATA_TYPES,
+    type DataType,
+    EDITABLE_DATA_TYPES,
+    type EditableDataType,
+    type EncodeError,
+    type TextInspectorEncoding,
+} from "../../../utilities/app/TauriWrappers";
 
 /** The inspector preferences shared by all views and saved with the settings. */
 export type InspectorSettings = {
@@ -219,13 +226,52 @@ const withInspectorSettings = (settings: Settings, inspector: InspectorSettings)
     hidden_data_types: [...inspector.hiddenDataTypes],
 });
 
+const editableDataTypes = new Set<DataType>(EDITABLE_DATA_TYPES);
+
+/**
+ * Gets a value indicating whether a data inspector type can be edited.
+ * @param type The type.
+ * @returns `true` for numbers, characters and GUIDs; `false` for dates and times.
+ */
+const isEditableDataType = (type: DataType): type is EditableDataType => editableDataTypes.has(type);
+
+/** The localized messages of the reasons a typed value is refused. */
+const encodeErrorKeys: Record<EncodeError["kind"], LocalizationNames> = {
+    empty: "valueEmpty",
+    invalidNumber: "valueInvalidNumber",
+    outOfRange: "valueOutOfRange",
+    invalidFloat: "valueInvalidFloat",
+    floatOutOfRange: "valueFloatOutOfRange",
+    invalidBinary: "valueInvalidBinary",
+    invalidOctal: "valueInvalidOctal",
+    oneCharacter: "valueOneCharacter",
+    notAscii: "valueNotAscii",
+    invalidGuid: "valueInvalidGuid",
+};
+
+/** A localization function with interpolation parameters. */
+type TranslateWithParams = (name: LocalizationNames, fallbackValue?: string, params?: unknown) => string;
+
+/**
+ * Gets the message telling why a typed value was refused.
+ * @param reason The reason from the backend.
+ * @param translate The localization function.
+ * @returns The localized message; an out of range message names the type's range.
+ */
+const encodeErrorMessage = (reason: EncodeError, translate: TranslateWithParams) =>
+    reason.kind === "outOfRange"
+        ? translate(encodeErrorKeys[reason.kind], undefined, { min: reason.min, max: reason.max })
+        : translate(encodeErrorKeys[reason.kind]);
+
 export {
     DEFAULT_HIDDEN_DATA_TYPES,
     dataInspectorRows,
     dataTypeGroups,
     dataTypeLabel,
+    encodeErrorMessage,
     encodingUnit,
     inspectorSettingsFrom,
+    isEditableDataType,
     TEXT_ENCODINGS,
     textPhase,
     withInspectorSettings,

@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen }));
 import {
     cancelSearch,
     editDocument,
+    encodeValue,
     onOpenFilesRequested,
     onSearchProgress,
     openFile,
@@ -30,6 +31,7 @@ describe("commands", () => {
         await saveFile(1, false);
         await undoEdit(7);
         await cancelSearch(9);
+        await encodeValue("u16", "0x10", true);
 
         expect(invoke.mock.calls).toEqual([
             ["open_file", { path: "/a.bin" }],
@@ -37,6 +39,7 @@ describe("commands", () => {
             ["save_file", { id: 1, force: false }],
             ["undo_edit", { id: 7 }],
             ["cancel_search", { searchId: 9 }],
+            ["encode_value", { dataType: "u16", text: "0x10", bigEndian: true }],
         ]);
     });
 

@@ -90,6 +90,57 @@ type DataType = (typeof DATA_TYPES)[number];
  */
 type DataInPosition = Record<DataType, InspectedValue | null>;
 
+/** The data inspector types that can be edited; matches `EditableType` in `encode.rs`. */
+const EDITABLE_DATA_TYPES = [
+    "binary",
+    "octal",
+    "u8",
+    "i8",
+    "u16",
+    "i16",
+    "u24",
+    "i24",
+    "u32",
+    "i32",
+    "u64",
+    "i64",
+    "u128",
+    "i128",
+    "uleb128",
+    "sleb128",
+    "f16",
+    "bf16",
+    "f32",
+    "f64",
+    "ascii",
+    "utf8",
+    "utf16",
+    "utf32",
+    "guid",
+] as const satisfies readonly DataType[];
+
+/** A data inspector type that can be edited. */
+type EditableDataType = (typeof EDITABLE_DATA_TYPES)[number];
+
+/** Why a typed value couldn't be encoded; matches `EncodeError` in `encode.rs`. */
+type EncodeError =
+    | { kind: "outOfRange"; min: string; max: string }
+    | {
+          kind:
+              | "empty"
+              | "invalidNumber"
+              | "invalidFloat"
+              | "floatOutOfRange"
+              | "invalidBinary"
+              | "invalidOctal"
+              | "oneCharacter"
+              | "notAscii"
+              | "invalidGuid";
+      };
+
+/** The result of encoding a typed value: its bytes, or why it isn't valid. */
+type EncodedValue = { status: "encoded"; bytes: number[] } | { status: "invalid"; reason: EncodeError };
+
 /** A text encoding of the text inspector; the names match `TextInspectorEncoding` in `text.rs`. */
 type TextInspectorEncoding =
     | "ascii"
@@ -173,6 +224,17 @@ const readRange = async (id: number, offset: number, length: number) => {
  */
 const inspectData = (id: number, offset: number, bigEndian: boolean) =>
     invokeCommand<DataInPosition>("inspect_data", { id, offset, bigEndian });
+
+/**
+ * Encodes a value typed in the data inspector into bytes.
+ * @param dataType The type of the value.
+ * @param text The typed text: an integer (decimal, or with a `0x`, `0o` or `0b` prefix), a floating point
+ * number, one character (or an escape such as `\n`), or a GUID.
+ * @param bigEndian A value indicating whether to write multi-byte values in big-endian order.
+ * @returns The bytes, or why the text isn't a valid value.
+ */
+const encodeValue = (dataType: EditableDataType, text: string, bigEndian: boolean) =>
+    invokeCommand<EncodedValue>("encode_value", { dataType, text, bigEndian });
 
 /**
  * Decodes a range of bytes as text in one encoding for the text inspector.
@@ -349,6 +411,9 @@ export type {
     DataInPosition,
     DataType,
     DocumentInfo,
+    EditableDataType,
+    EncodedValue,
+    EncodeError,
     InspectedValue,
     NumberKind,
     RecentFile,
@@ -368,7 +433,9 @@ export {
     clearRecentFiles,
     closeFile,
     DATA_TYPES,
+    EDITABLE_DATA_TYPES,
     editDocument,
+    encodeValue,
     getOpenFiles,
     getRecentFiles,
     inspectData,

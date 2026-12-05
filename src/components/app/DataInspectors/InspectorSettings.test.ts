@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { LocalizationNames } from "../../../localization/Localization";
 import type { Settings } from "../../../utilities/app/Settings";
-import { DATA_TYPES } from "../../../utilities/app/TauriWrappers";
+import { DATA_TYPES, EDITABLE_DATA_TYPES } from "../../../utilities/app/TauriWrappers";
 import {
     DEFAULT_HIDDEN_DATA_TYPES,
     dataInspectorRows,
     dataTypeGroups,
+    encodeErrorMessage,
     encodingUnit,
     type InspectorSettings,
     inspectorSettingsFrom,
+    isEditableDataType,
     TEXT_ENCODINGS,
     textPhase,
     withInspectorSettings,
@@ -109,5 +111,28 @@ describe("inspector settings", () => {
 
         expect(settings.locale).toBe("en");
         expect(inspectorSettingsFrom(settings)).toEqual(value);
+    });
+});
+
+describe("value editing", () => {
+    it("edits numbers, characters and GUIDs but not dates", () => {
+        expect(isEditableDataType("u32")).toBe(true);
+        expect(isEditableDataType("f16")).toBe(true);
+        expect(isEditableDataType("utf16")).toBe(true);
+        expect(isEditableDataType("guid")).toBe(true);
+        expect(isEditableDataType("unixTime32")).toBe(false);
+        expect(isEditableDataType("dosDateTime")).toBe(false);
+        // The editable types keep the data inspector's order.
+        expect(DATA_TYPES.filter(isEditableDataType)).toEqual([...EDITABLE_DATA_TYPES]);
+    });
+
+    it("localizes the reasons a value is refused", () => {
+        const withParams = (name: LocalizationNames, _fallback?: string, params?: unknown) =>
+            `[${name}]${params ? JSON.stringify(params) : ""}`;
+
+        expect(encodeErrorMessage({ kind: "invalidNumber" }, withParams)).toBe("[valueInvalidNumber]");
+        expect(encodeErrorMessage({ kind: "outOfRange", min: "0", max: "255" }, withParams)).toBe(
+            '[valueOutOfRange]{"min":"0","max":"255"}'
+        );
     });
 });

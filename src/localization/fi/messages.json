@@ -13,5 +13,15 @@
     "fileSaveFailed": "Tiedoston tallennus epäonnistui virheellä: '{{error}}'.",
     "searchFailed": "Haku epäonnistui virheellä: '{{error}}'.",
     "valueCopied": "Kopioitu: {{value}}",
-    "copyFailed": "Kopiointi epäonnistui virheellä: '{{error}}'."
+    "copyFailed": "Kopiointi epäonnistui virheellä: '{{error}}'.",
+    "valueEmpty": "Kirjoita arvo.",
+    "valueInvalidNumber": "Ei kokonaisluku. Kirjoita desimaalinumeroita, tai heksadesimaali-, oktaali- tai binäärinumeroita etuliitteen 0x, 0o tai 0b jälkeen.",
+    "valueOutOfRange": "Arvo on sallitun alueen ulkopuolella; sen pitää olla {{min}}–{{max}}.",
+    "valueInvalidFloat": "Ei luku. Käytä desimaalipistettä, esimerkiksi 1.5 tai -2e-3.",
+    "valueFloatOutOfRange": "Luku on liian suuri tälle tyypille.",
+    "valueInvalidBinary": "Kirjoita yksi tavu binäärinä, esimerkiksi 0100 0001.",
+    "valueInvalidOctal": "Kirjoita yksi tavu oktaalina, 0–377.",
+    "valueOneCharacter": "Kirjoita yksi merkki tai merkintä kuten \\n tai \\u{1F600}.",
+    "valueNotAscii": "Merkki ei ole ASCII-merkki.",
+    "valueInvalidGuid": "Ei GUID; kirjoita se muodossa 00112233-4455-6677-8899-aabbccddeeff."
 }
