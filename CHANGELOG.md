@@ -6,6 +6,14 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.9.1] - 2026-12-05
+
+### Changed
+- Dependencies: Tauri 2.13 (crates and JavaScript API, CLI, dialog and window-state plugins), i18next 27.2.11,
+  Vite 8.4.1, Vitest 5.1.2 and @types/react 19.3.3.
+- Removed Dependabot; dependency updates are now done by hand. Removed the unused `src-tauri/Cargo.lock`
+  (the workspace uses the root `Cargo.lock`).
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
