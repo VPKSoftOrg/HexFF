@@ -1038,6 +1038,11 @@ HexView = styled(HexView)`
     .HexView-Inspectors {
         width: 370px;
         flex-shrink: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    // Scroll only the active tab's content, so the tab bar stays in place.
+    .HexView-Inspectors > .ant-tabs-body-holder {
         overflow: auto;
     }
 `;

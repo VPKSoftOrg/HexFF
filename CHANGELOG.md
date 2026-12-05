@@ -6,6 +6,12 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.11.2] - 2026-12-05
+
+### Fixed
+- The data and text inspectors scroll inside their tab; before, the whole side panel scrolled and the tab bar
+  moved out of view.
+
 ## [0.11.1] - 2026-12-05
 
 ### Fixed
