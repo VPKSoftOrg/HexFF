@@ -11,5 +11,7 @@
     "noByteOrder": "ASCII:lla ja UTF-8:lla ei ole tavujärjestystä.",
     "fileEditFailed": "Muokkaus epäonnistui virheellä: '{{error}}'.",
     "fileSaveFailed": "Tiedoston tallennus epäonnistui virheellä: '{{error}}'.",
-    "searchFailed": "Haku epäonnistui virheellä: '{{error}}'."
+    "searchFailed": "Haku epäonnistui virheellä: '{{error}}'.",
+    "valueCopied": "Kopioitu: {{value}}",
+    "copyFailed": "Kopiointi epäonnistui virheellä: '{{error}}'."
 }

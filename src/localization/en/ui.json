@@ -71,5 +71,22 @@
     "searchFirstMatches": "Showing the first {{count}} matches",
     "openRecent": "Open recent",
     "clearRecentFiles": "Clear recent files",
-    "fileMissing": "missing"
+    "fileMissing": "missing",
+    "typeBinary": "Binary",
+    "typeOctal": "Octal",
+    "typeUnixTime32": "Unix time (32-bit)",
+    "typeUnixTime64": "Unix time (64-bit)",
+    "typeDosDateTime": "DOS date and time",
+    "typeGroupBits": "Bits",
+    "typeGroupIntegers": "Integers",
+    "typeGroupFloats": "Floating point",
+    "typeGroupCharacters": "Characters",
+    "typeGroupDateTime": "Date and time",
+    "typeGroupOther": "Other",
+    "dataInspectorTypes": "Shown types",
+    "showAllTypes": "Show all",
+    "defaultTypes": "Defaults",
+    "clickToCopy": "Click to copy",
+    "alignToCursor": "Align to cursor",
+    "alignToCursorHint": "Decode UTF-16 and UTF-32 starting at the cursor's offset, for text that doesn't start at an even offset."
 }

@@ -30,6 +30,8 @@ type HexGridProps = {
     selection: ByteRange | null;
     /** Offsets of visible bytes that belong to a search match. */
     highlights: Set<number> | null;
+    /** The bytes of the data inspector value under the pointer. */
+    inspectRange?: ByteRange | null;
     activeColumn: HexColumn;
     focused: boolean;
     upperCase?: boolean;
@@ -75,6 +77,7 @@ let HexGrid = ({
     cursorNibble,
     selection,
     highlights,
+    inspectRange = null,
     activeColumn,
     focused,
     upperCase = false,
@@ -152,10 +155,12 @@ let HexGrid = ({
             const value = isAppend ? undefined : byteAt(offset);
             const isCursor = offset === cursor;
             const isSelected = selection !== null && offset >= selection.start && offset <= selection.end;
+            const isInspected = inspectRange !== null && offset >= inspectRange.start && offset <= inspectRange.end;
             const cellClass = (cellColumn: HexColumn) =>
                 classNames({
                     Selected: isSelected,
                     Match: !isSelected && highlights?.has(offset) === true,
+                    Inspected: isInspected,
                     Cursor: isCursor && cellColumn === activeColumn,
                     CursorShadow: isCursor && cellColumn !== activeColumn,
                     GroupStart: groupStart && cellColumn === "hex",
@@ -281,6 +286,10 @@ HexGrid = styled(HexGrid)`
     }
     .Match {
         background-color: var(--hex-match-bg);
+    }
+    // After .Selected and .Match, so the inspected value shows over them.
+    .Inspected {
+        background-color: var(--hex-inspect-bg);
     }
     .CursorShadow {
         outline: 1px solid var(--hex-cursor-bg);

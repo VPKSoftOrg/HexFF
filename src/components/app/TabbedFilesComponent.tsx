@@ -5,6 +5,7 @@ import { styled } from "styled-components";
 import type { NotificationType } from "../../hooks/UseNotify";
 import type { DocumentInfo } from "../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../Types";
+import type { InspectorSettings } from "./DataInspectors/InspectorSettings";
 import { HexView, type HexViewCommand } from "./HexView/HexView";
 
 /**
@@ -23,10 +24,10 @@ export type TabbedFilesProps = {
     command: HexViewCommand | null;
     /** Occurs when an edit, undo or redo changed a document. */
     onDocumentChange: (document: DocumentInfo) => void;
-    /** A value indicating whether the inspectors read multi-byte values in big-endian order. */
-    bigEndian: boolean;
-    /** Occurs when the user changes the byte order. */
-    onBigEndianChange: (bigEndian: boolean) => void;
+    /** The inspector preferences shared by all views. */
+    inspectorSettings: InspectorSettings;
+    /** Occurs when the user changes an inspector preference. */
+    onInspectorSettingsChange: (changes: Partial<InspectorSettings>) => void;
     notification: (
         type: NotificationType,
         title: string | Error | null | undefined,
@@ -49,8 +50,8 @@ let TabbedFiles = ({
     onCloseFile,
     command,
     onDocumentChange,
-    bigEndian,
-    onBigEndianChange,
+    inspectorSettings,
+    onInspectorSettingsChange,
     notification,
 }: TabbedFilesProps) => {
     const items = React.useMemo(() => {
@@ -69,13 +70,21 @@ let TabbedFiles = ({
                         isActive={f.id === activeFileId}
                         command={command}
                         onDocumentChange={onDocumentChange}
-                        bigEndian={bigEndian}
-                        onBigEndianChange={onBigEndianChange}
+                        inspectorSettings={inspectorSettings}
+                        onInspectorSettingsChange={onInspectorSettingsChange}
                     />
                 ),
             };
         });
-    }, [activeFileId, bigEndian, command, notification, onBigEndianChange, onDocumentChange, openFiles]);
+    }, [
+        activeFileId,
+        command,
+        inspectorSettings,
+        notification,
+        onDocumentChange,
+        onInspectorSettingsChange,
+        openFiles,
+    ]);
 
     const onTabChange = React.useCallback(
         (key: string) => {

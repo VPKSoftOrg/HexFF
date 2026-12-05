@@ -20,7 +20,27 @@ pub struct AppConfig {
     error_message: String,
     /// A value indicating whether the inspectors read multi-byte values in big-endian byte order.
     big_endian: bool,
+    /// The text inspector's encoding, a `TextInspectorEncoding` name such as `utf-8`.
+    text_encoding: String,
+    /// A value indicating whether the text inspector aligns UTF-16 and UTF-32 decoding to the cursor.
+    text_align_to_cursor: bool,
+    /// The data inspector types the user has hidden, as `DataInPosition` field names. Hidden types are
+    /// listed instead of shown ones, so types added in later versions are shown.
+    hidden_data_types: Vec<String>,
 }
+
+/// The data inspector types hidden by default: the less common ones, so the list fits the panel.
+const DEFAULT_HIDDEN_DATA_TYPES: [&str; 9] = [
+    "octal",
+    "u24",
+    "i24",
+    "u128",
+    "i128",
+    "sleb128",
+    "f16",
+    "bf16",
+    "dosDateTime",
+];
 
 // The default value for the application configuration.
 impl ::std::default::Default for AppConfig {
@@ -32,6 +52,12 @@ impl ::std::default::Default for AppConfig {
             error_message: "".to_string(),
             dark_mode: false,
             big_endian: false,
+            text_encoding: "ascii".to_string(),
+            text_align_to_cursor: false,
+            hidden_data_types: DEFAULT_HIDDEN_DATA_TYPES
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
         }
     }
 }
@@ -116,6 +142,9 @@ mod tests {
             save_window_state: true,
             dark_mode: true,
             big_endian: true,
+            text_encoding: "utf-16".to_string(),
+            text_align_to_cursor: true,
+            hidden_data_types: vec!["guid".to_string()],
             ..AppConfig::default()
         };
 
@@ -156,6 +185,11 @@ error_message = \"\"
         assert_eq!(config.locale, "fi");
         assert!(config.dark_mode);
         assert!(!config.big_endian);
+        assert_eq!(config.text_encoding, "ascii");
+        assert_eq!(
+            config.hidden_data_types.len(),
+            DEFAULT_HIDDEN_DATA_TYPES.len()
+        );
     }
 
     #[test]
@@ -185,8 +219,11 @@ error_message = \"\"
                 "dark_mode",
                 "error",
                 "error_message",
+                "hidden_data_types",
                 "locale",
-                "save_window_state"
+                "save_window_state",
+                "text_align_to_cursor",
+                "text_encoding"
             ]
         );
     }

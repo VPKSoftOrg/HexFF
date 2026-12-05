@@ -71,5 +71,22 @@
     "searchFirstMatches": "Näytetään ensimmäiset {{count}} osumaa",
     "openRecent": "Avaa viimeisimmät",
     "clearRecentFiles": "Tyhjennä viimeisimmät tiedostot",
-    "fileMissing": "puuttuu"
+    "fileMissing": "puuttuu",
+    "typeBinary": "Binääri",
+    "typeOctal": "Oktaali",
+    "typeUnixTime32": "Unix-aika (32-bittinen)",
+    "typeUnixTime64": "Unix-aika (64-bittinen)",
+    "typeDosDateTime": "DOS-päivämäärä ja -aika",
+    "typeGroupBits": "Bitit",
+    "typeGroupIntegers": "Kokonaisluvut",
+    "typeGroupFloats": "Liukuluvut",
+    "typeGroupCharacters": "Merkit",
+    "typeGroupDateTime": "Päivämäärä ja aika",
+    "typeGroupOther": "Muut",
+    "dataInspectorTypes": "Näytettävät tyypit",
+    "showAllTypes": "Näytä kaikki",
+    "defaultTypes": "Oletukset",
+    "clickToCopy": "Kopioi napsauttamalla",
+    "alignToCursor": "Tasaa kohdistimeen",
+    "alignToCursorHint": "Pura UTF-16 ja UTF-32 kohdistimen kohdasta alkaen, jos teksti ei ala parillisesta kohdasta."
 }
