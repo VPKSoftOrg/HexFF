@@ -45,7 +45,7 @@ describe("commands", () => {
 
     it("pass search queries through unchanged", async () => {
         invoke.mockResolvedValue({ matches: [], matchLength: 1, truncated: false, cancelled: false });
-        const query = { type: "text", text: "Hi", encoding: "utf8", ignoreCase: true } as const;
+        const query = { type: "text", text: "Hi", encoding: "utf-8", bigEndian: false, ignoreCase: true } as const;
 
         await searchDocument(1, 2, query, 10, "previous");
 

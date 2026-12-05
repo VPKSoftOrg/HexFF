@@ -6,6 +6,25 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.11.0] - 2026-12-05
+
+### Added
+- Search: the value search (formerly "Number") offers the data inspector's editable types: binary and octal
+  bytes, u24/i24, u128/i128, ULEB128/SLEB128, f16, bfloat16 and GUID besides the earlier integers and floats,
+  written as the data inspector's editor accepts them (`0x`, `0o` and `0b` prefixes, `_` separators). An
+  invalid value shows the editor's localized message.
+- Search: text can be searched in all of the text inspector's encodings (the ISO-8859 and Windows code pages,
+  KOI8-R, IBM866, Mac OS Roman and EBCDIC 037) with a big endian switch for UTF-16 and UTF-32. The encoding
+  list is searchable.
+
+### Changed
+- Search: "Ignore case" folds letters by character in every encoding (e.g. `ä`/`Ä`, Cyrillic and Greek
+  letters, EBCDIC), not only ASCII letters.
+
+### Fixed
+- Data inspector: the "Shown types" list fits in the space below its button and scrolls in a small window; the
+  "Show all" and "Defaults" buttons stay visible.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added

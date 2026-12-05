@@ -43,6 +43,15 @@ type EditState = {
 };
 
 /**
+ * The height the type picker popover needs besides the type list (title, padding, buttons) plus a margin
+ * to the window edge, in pixels.
+ */
+const PICKER_CHROME_HEIGHT = 110;
+
+/** The smallest height of the type picker's list; below that the popover may cover the window edge. */
+const PICKER_MIN_LIST_HEIGHT = 120;
+
+/**
  * Shows the bytes at the cursor interpreted as the types the user has chosen. Numbers, characters and
  * GUIDs can be edited with the button at the end of their row.
  * @param param0 The component props: {@link DataInspectorViewProps}.
@@ -61,6 +70,24 @@ let DataInspectorView = ({
     const { translate } = useTranslate();
     const { bigEndian, hiddenDataTypes } = settings;
     const [editing, setEditing] = React.useState<EditState | null>(null);
+    const [pickerOpen, setPickerOpen] = React.useState(false);
+    const [pickerListHeight, setPickerListHeight] = React.useState<number>();
+    const pickerButtonRef = React.useRef<HTMLButtonElement>(null);
+
+    // The picker opens beside its button going down, so its list fits in the space below the button
+    // and scrolls in a small window.
+    React.useEffect(() => {
+        if (!pickerOpen) {
+            return;
+        }
+        const update = () => {
+            const top = pickerButtonRef.current?.getBoundingClientRect().top ?? 0;
+            setPickerListHeight(Math.max(PICKER_MIN_LIST_HEIGHT, window.innerHeight - top - PICKER_CHROME_HEIGHT));
+        };
+        update();
+        window.addEventListener("resize", update);
+        return () => window.removeEventListener("resize", update);
+    }, [pickerOpen]);
 
     const rows = React.useMemo(
         () => dataInspectorRows(bigEndian, hiddenDataTypes, translate),
@@ -125,10 +152,19 @@ let DataInspectorView = ({
                 <Popover
                     trigger="click"
                     placement="leftTop"
+                    open={pickerOpen}
+                    onOpenChange={setPickerOpen}
                     title={translate("dataInspectorTypes")}
-                    content={<DataTypePicker hidden={hiddenDataTypes} onChange={onHiddenChange} />}
+                    content={
+                        <DataTypePicker
+                            hidden={hiddenDataTypes}
+                            onChange={onHiddenChange}
+                            maxHeight={pickerListHeight}
+                        />
+                    }
                 >
                     <Button
+                        ref={pickerButtonRef}
                         size="small"
                         type="text"
                         icon={<FontAwesomeIcon icon={faSliders} />}

@@ -11,6 +11,8 @@ import {
     type InspectorSettings,
     inspectorSettingsFrom,
     isEditableDataType,
+    isOrderedDataType,
+    SEARCH_DATA_TYPES,
     TEXT_ENCODINGS,
     textPhase,
     withInspectorSettings,
@@ -134,5 +136,25 @@ describe("value editing", () => {
         expect(encodeErrorMessage({ kind: "outOfRange", min: "0", max: "255" }, withParams)).toBe(
             '[valueOutOfRange]{"min":"0","max":"255"}'
         );
+    });
+});
+
+describe("SEARCH_DATA_TYPES should", () => {
+    it("offer the editable types except characters", () => {
+        expect(SEARCH_DATA_TYPES).toContain("u24");
+        expect(SEARCH_DATA_TYPES).toContain("sleb128");
+        expect(SEARCH_DATA_TYPES).toContain("bf16");
+        expect(SEARCH_DATA_TYPES).toContain("guid");
+        for (const type of ["ascii", "utf8", "utf16", "utf32"] as const) {
+            expect(SEARCH_DATA_TYPES).not.toContain(type);
+        }
+        expect(SEARCH_DATA_TYPES.length).toBe(EDITABLE_DATA_TYPES.length - 4);
+    });
+
+    it("know which types have a byte order", () => {
+        expect(isOrderedDataType("u16")).toBe(true);
+        expect(isOrderedDataType("guid")).toBe(true);
+        expect(isOrderedDataType("u8")).toBe(false);
+        expect(isOrderedDataType("uleb128")).toBe(false);
     });
 });

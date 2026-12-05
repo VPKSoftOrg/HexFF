@@ -235,6 +235,20 @@ const editableDataTypes = new Set<DataType>(EDITABLE_DATA_TYPES);
  */
 const isEditableDataType = (type: DataType): type is EditableDataType => editableDataTypes.has(type);
 
+/**
+ * Gets a value indicating whether the bytes of a data inspector type have an order.
+ * @param type The type.
+ * @returns `false` for single-byte types, LEB128, ASCII and UTF-8.
+ */
+const isOrderedDataType = (type: DataType) => dataTypeInfo[type].ordered;
+
+/**
+ * The types a value search offers: the editable types except characters, which the text search covers.
+ */
+const SEARCH_DATA_TYPES: EditableDataType[] = EDITABLE_DATA_TYPES.filter(
+    type => dataTypeInfo[type].group !== "characters"
+);
+
 /** The localized messages of the reasons a typed value is refused. */
 const encodeErrorKeys: Record<EncodeError["kind"], LocalizationNames> = {
     empty: "valueEmpty",
@@ -272,6 +286,8 @@ export {
     encodingUnit,
     inspectorSettingsFrom,
     isEditableDataType,
+    isOrderedDataType,
+    SEARCH_DATA_TYPES,
     TEXT_ENCODINGS,
     textPhase,
     withInspectorSettings,

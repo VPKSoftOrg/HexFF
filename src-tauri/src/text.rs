@@ -6,6 +6,7 @@
 
 use encoding_rs::Encoding;
 use serde::Deserialize;
+use std::collections::HashMap;
 
 /// The bytes read before the requested range, so a character that starts above the view
 /// (or a surrogate pair split by it) is decoded instead of shown as invalid bytes.
@@ -99,6 +100,60 @@ impl TextInspectorEncoding {
             };
         }
         Some(table)
+    }
+}
+
+/// Encodes characters in a [`TextInspectorEncoding`], the reverse of [`decode_text`]; used by text
+/// searches.
+pub struct CharEncoder {
+    encoding: TextInspectorEncoding,
+    big_endian: bool,
+    /// The byte of each character of a single-byte encoding.
+    bytes: HashMap<char, u8>,
+}
+
+impl CharEncoder {
+    /// Creates an encoder; `big_endian` applies to UTF-16 and UTF-32.
+    pub fn new(encoding: TextInspectorEncoding, big_endian: bool) -> Self {
+        let mut bytes = HashMap::new();
+        if let Some(table) = encoding.byte_table() {
+            // Iterate backwards so a character that two bytes decode to maps to the lower byte.
+            for (byte, c) in table.iter().enumerate().rev() {
+                if let Some(c) = c {
+                    bytes.insert(*c, byte as u8);
+                }
+            }
+        }
+        Self {
+            encoding,
+            big_endian,
+            bytes,
+        }
+    }
+
+    /// Encodes one character; `None` if the encoding has no such character.
+    pub fn encode(&self, c: char) -> Option<Vec<u8>> {
+        let ordered = |bytes: &[u8]| {
+            let mut bytes = bytes.to_vec();
+            if self.big_endian {
+                bytes.reverse();
+            }
+            bytes
+        };
+        match self.encoding {
+            TextInspectorEncoding::Utf8 => Some(c.to_string().into_bytes()),
+            TextInspectorEncoding::Utf16 => {
+                let mut units = [0u16; 2];
+                Some(
+                    c.encode_utf16(&mut units)
+                        .iter()
+                        .flat_map(|unit| ordered(&unit.to_le_bytes()))
+                        .collect(),
+                )
+            }
+            TextInspectorEncoding::Utf32 => Some(ordered(&(c as u32).to_le_bytes())),
+            _ => self.bytes.get(&c).map(|byte| vec![*byte]),
+        }
     }
 }
 
@@ -317,6 +372,57 @@ mod tests {
         for encoding in [E::Windows1250, E::Koi8R, E::Ibm866, E::Macintosh, E::Ibm037] {
             assert_eq!(decode(&data, encoding).len(), 256);
         }
+    }
+
+    #[test]
+    fn char_encoder_reverses_single_byte_tables() {
+        for encoding in [
+            E::Ascii,
+            E::Latin1,
+            E::Windows1250,
+            E::Windows1251,
+            E::Windows1252,
+            E::Windows1253,
+            E::Windows1254,
+            E::Windows1257,
+            E::Iso8859_2,
+            E::Iso8859_5,
+            E::Iso8859_7,
+            E::Iso8859_15,
+            E::Koi8R,
+            E::Ibm866,
+            E::Macintosh,
+            E::Ibm037,
+        ] {
+            let table = encoding.byte_table().unwrap();
+            let encoder = CharEncoder::new(encoding, false);
+            for c in table.iter().flatten() {
+                let bytes = encoder.encode(*c).unwrap();
+                assert_eq!(bytes.len(), 1);
+                assert_eq!(table[usize::from(bytes[0])], Some(*c), "{encoding:?} {c:?}");
+            }
+        }
+        assert_eq!(CharEncoder::new(E::Ascii, false).encode('é'), None);
+    }
+
+    #[test]
+    fn char_encoder_unicode_byte_orders() {
+        assert_eq!(
+            CharEncoder::new(E::Utf8, true).encode('€').unwrap(),
+            [0xe2, 0x82, 0xac]
+        );
+        assert_eq!(
+            CharEncoder::new(E::Utf16, false).encode('€').unwrap(),
+            [0xac, 0x20]
+        );
+        assert_eq!(
+            CharEncoder::new(E::Utf16, true).encode('€').unwrap(),
+            [0x20, 0xac]
+        );
+        assert_eq!(
+            CharEncoder::new(E::Utf32, true).encode('€').unwrap(),
+            [0, 0, 0x20, 0xac]
+        );
     }
 
     #[test]
