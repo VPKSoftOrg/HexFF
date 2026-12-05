@@ -13,6 +13,7 @@ import {
     openFile,
     readRange,
     saveFile,
+    scheduleRelaunchAfterUpdate,
     searchDocument,
     undoEdit,
 } from "./TauriWrappers";
@@ -32,6 +33,7 @@ describe("commands", () => {
         await undoEdit(7);
         await cancelSearch(9);
         await encodeValue("u16", "0x10", true);
+        await scheduleRelaunchAfterUpdate();
 
         expect(invoke.mock.calls).toEqual([
             ["open_file", { path: "/a.bin" }],
@@ -40,6 +42,7 @@ describe("commands", () => {
             ["undo_edit", { id: 7 }],
             ["cancel_search", { searchId: 9 }],
             ["encode_value", { dataType: "u16", text: "0x10", bigEndian: true }],
+            ["schedule_relaunch_after_update", undefined],
         ]);
     });
 

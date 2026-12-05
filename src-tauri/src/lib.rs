@@ -26,6 +26,7 @@ mod inspect;
 mod launch;
 mod piece_table;
 mod recent;
+pub mod relaunch;
 mod search;
 mod text;
 
@@ -74,7 +75,8 @@ pub fn run() {
             take_pending_open_files,
             get_recent_files,
             remove_recent_file,
-            clear_recent_files
+            clear_recent_files,
+            schedule_relaunch_after_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -91,6 +93,13 @@ pub fn run() {
                 request_open(_app, paths);
             }
         });
+}
+
+/// Starts a watcher that relaunches the application once the update is installed. The frontend
+/// calls this right before installing the update, which exits the application on Windows.
+#[tauri::command]
+fn schedule_relaunch_after_update() -> Result<(), String> {
+    relaunch::schedule_after_update()
 }
 
 /// Runs blocking file I/O on the blocking thread pool so it doesn't stall the async runtime.

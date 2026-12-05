@@ -1,6 +1,6 @@
 [package]
 name = "hex_ff"
-version = "0.11.0"
+version = "0.11.1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -37,3 +37,6 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2.5.5"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
