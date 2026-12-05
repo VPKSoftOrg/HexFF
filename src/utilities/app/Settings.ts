@@ -16,6 +16,11 @@ export type Settings = {
     error: boolean;
     /** An error message if one occurred. */
     error_message: string;
+    /**
+     * A value indicating whether the inspectors read multi-byte values in big-endian byte order.
+     * Missing in settings cached by an older version.
+     */
+    big_endian?: boolean;
 };
 
 /**

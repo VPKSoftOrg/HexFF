@@ -8,6 +8,7 @@
     "couldNotGetOpenedFiles": "Avattuja tiedostoja ei saatu haettua virheellä: '{{error}}'.",
     "litleEndian": "Nouseva tavujärjestys",
     "bigEndian": "Laskeva tavujärjestys",
+    "noByteOrder": "ASCII:lla ja UTF-8:lla ei ole tavujärjestystä.",
     "fileEditFailed": "Muokkaus epäonnistui virheellä: '{{error}}'.",
     "fileSaveFailed": "Tiedoston tallennus epäonnistui virheellä: '{{error}}'.",
     "searchFailed": "Haku epäonnistui virheellä: '{{error}}'."

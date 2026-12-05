@@ -6,6 +6,14 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.8.4] - 2026-12-05
+
+### Fixed
+- The Big endian switch seemed not to work: the data and text inspectors each had their own switch, and the text
+  inspector's switch had no effect in its default ASCII mode. Both inspectors now share one byte order setting,
+  which is saved with the settings, and the switch is disabled (with a tooltip) for ASCII and UTF-8.
+- The data inspector labels the types that have a byte order with it (e.g. `u16 LE`, `UTF-16 BE`).
+
 ## [0.8.3] - 2026-12-01
 
 ### Changed

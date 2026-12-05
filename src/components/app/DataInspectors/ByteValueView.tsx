@@ -1,9 +1,9 @@
 import classNames from "classnames";
-import type { JSX } from "react";
 import * as React from "react";
 import { styled } from "styled-components";
 import type { DataInPositionResult } from "../../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../../Types";
+import { dataInspectorRows } from "./ByteOrder";
 
 /**
  * The props for the {@link ByteValueView} component.
@@ -12,8 +12,6 @@ type ByteValueViewProps = {
     value: DataInPositionResult | undefined;
     bigEndian: boolean;
 } & CommonProps;
-
-const replaceEndiannes = /_le|_be/g;
 
 /**
  * A component to visualize different data from file position.
@@ -25,35 +23,7 @@ let ByteValueView = ({
     value,
     bigEndian,
 }: ByteValueViewProps) => {
-    // Get DataInPositionResult type keys
-    const keys = React.useMemo(
-        () => Object.keys(value ?? dataInPositionResultDefault).filter(f => f.includes(bigEndian ? "_be" : "_le")),
-        [bigEndian, value]
-    );
-
-    const dataCells = React.useMemo(() => {
-        let componentKey = 0;
-        const result: JSX.Element[] = [];
-
-        for (const key of keys) {
-            result.push(
-                <tr className="DataRow" key={componentKey++}>
-                    <td key={componentKey++} className="DataCellHeader">
-                        <div className="DataRow" key={componentKey++}>
-                            {key.replace(replaceEndiannes, "").split("_")[1]}
-                        </div>
-                    </td>
-                    <td key={componentKey++} className="DataRow">
-                        <div className="DataCell" key={componentKey++}>
-                            {value ? getValueByKey(key as DataInPositionResultKey, value) : ""}
-                        </div>
-                    </td>
-                </tr>
-            );
-        }
-
-        return result;
-    }, [keys, value]);
+    const rows = React.useMemo(() => dataInspectorRows(bigEndian), [bigEndian]);
 
     return (
         <table //
@@ -62,53 +32,16 @@ let ByteValueView = ({
             <tbody //
                 className="TableBody"
             >
-                {dataCells}
+                {rows.map(row => (
+                    <tr className="DataRow" key={row.key.replace(/_(le|be)_/, "_")}>
+                        <td className="DataCellHeader">{row.label}</td>
+                        {/* A null value means there are not enough bytes left in the file for the type. */}
+                        <td className="DataCell">{value?.[row.key] ?? ""}</td>
+                    </tr>
+                ))}
             </tbody>
         </table>
     );
-};
-
-type DataInPositionResultKey = keyof DataInPositionResult;
-
-// This will allow the component to render correcly even if there is no data available.
-const dataInPositionResultDefault: DataInPositionResult = {
-    value_le_u8: "",
-    value_le_i8: "",
-    value_le_u16: "",
-    value_le_i16: "",
-    value_le_u32: "",
-    value_le_i32: "",
-    value_le_u64: "",
-    value_le_i64: "",
-    value_le_u128: "",
-    value_le_i128: "",
-    value_le_f32: "",
-    value_le_f64: "",
-    char_le_ascii: "",
-    char_le_utf8: "",
-    char_le_utf16: "",
-    char_le_utf32: "",
-    value_be_u8: "",
-    value_be_i8: "",
-    value_be_u16: "",
-    value_be_i16: "",
-    value_be_u32: "",
-    value_be_i32: "",
-    value_be_u64: "",
-    value_be_i64: "",
-    value_be_u128: "",
-    value_be_i128: "",
-    value_be_f32: "",
-    value_be_f64: "",
-    char_be_ascii: "",
-    char_be_utf8: "",
-    char_be_utf16: "",
-    char_be_utf32: "",
-};
-
-const getValueByKey = (key: DataInPositionResultKey, value: DataInPositionResult) => {
-    // A null value means there are not enough bytes left in the file for the type.
-    return value[key] ?? "";
 };
 
 ByteValueView = styled(ByteValueView)`
@@ -121,8 +54,8 @@ ByteValueView = styled(ByteValueView)`
         width: 100%;
     }
     .DataCellHeader {
-        width: 100%;
         font-weight: bolder;
+        white-space: nowrap;
     }
     .DataCell {
         text-align: right;
