@@ -1,10 +1,12 @@
-//! Searching documents for byte patterns built from hex, text or numbers.
+//! Searching documents for byte patterns built from hex, text or typed values.
 //!
-//! A [`SearchQuery`] from the frontend is turned into a [`Pattern`]: one [`ByteMatcher`] per byte.
+//! A [`SearchQuery`] from the frontend is turned into a [`Pattern`]: a sequence of [`Matcher`]s.
 //! The search reads the content in chunks that overlap by the pattern length minus one, so
 //! matches across chunk boundaries are found, and calls back to read each chunk so the caller can
 //! hold the document lock only while a chunk is being read.
 
+use crate::encode::{encode_value, EditableType};
+use crate::text::{CharEncoder, TextInspectorEncoding};
 use serde::Deserialize;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,34 +16,6 @@ pub const SEARCH_CHUNK_LENGTH: usize = 1024 * 1024;
 
 /// The longest pattern a search accepts.
 pub const MAX_PATTERN_LENGTH: usize = 64 * 1024;
-
-/// A text encoding for text searches.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum TextEncoding {
-    Ascii,
-    Utf8,
-    Utf16Le,
-    Utf16Be,
-    Utf32Le,
-    Utf32Be,
-}
-
-/// A number type for number searches.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum NumberKind {
-    U8,
-    I8,
-    U16,
-    I16,
-    U32,
-    I32,
-    U64,
-    I64,
-    F32,
-    F64,
-}
 
 /// What to search for, as entered by the user.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -53,37 +27,52 @@ pub enum NumberKind {
 pub enum SearchQuery {
     /// Hexadecimal bytes such as `48 65 6c`; `??` matches any byte and `4?` any low nibble.
     Hex { text: String },
-    /// Text in an encoding; `ignore_case` folds ASCII letters only.
+    /// Text in one of the text inspector's encodings; `big_endian` applies to UTF-16 and UTF-32.
+    /// With `ignore_case`, a letter also matches its other case when that encodes to as many bytes.
     Text {
         text: String,
-        encoding: TextEncoding,
+        encoding: TextInspectorEncoding,
+        big_endian: bool,
         ignore_case: bool,
     },
-    /// A number of the given type and byte order; integers may be written in hex with `0x`.
+    /// A value of a data inspector type, written as the data inspector's editor accepts it
+    /// (see [`encode_value`]).
     Number {
         text: String,
-        kind: NumberKind,
+        kind: EditableType,
         big_endian: bool,
     },
 }
 
-/// How one byte of a pattern is matched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ByteMatcher {
+/// How a part of a pattern is matched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Matcher {
     /// The byte equals the value.
     Exact(u8),
     /// The bits selected by the mask equal the value's.
     Masked { value: u8, mask: u8 },
-    /// The byte equals the value when ASCII letters are compared without case.
-    AsciiFold(u8),
+    /// The bytes equal one of the alternatives, which all have the same length (the cases of a
+    /// letter).
+    OneOf(Vec<Vec<u8>>),
 }
 
-impl ByteMatcher {
-    fn matches(self, byte: u8) -> bool {
+impl Matcher {
+    /// The number of bytes the matcher matches.
+    fn len(&self) -> usize {
         match self {
-            Self::Exact(value) => byte == value,
-            Self::Masked { value, mask } => byte & mask == value & mask,
-            Self::AsciiFold(value) => byte.to_ascii_lowercase() == value,
+            Self::Exact(_) | Self::Masked { .. } => 1,
+            Self::OneOf(alternatives) => alternatives.first().map_or(0, Vec::len),
+        }
+    }
+
+    /// Whether the matcher matches the start of `data`, which holds at least `len()` bytes.
+    fn matches(&self, data: &[u8]) -> bool {
+        match self {
+            Self::Exact(value) => data[0] == *value,
+            Self::Masked { value, mask } => data[0] & mask == value & mask,
+            Self::OneOf(alternatives) => alternatives
+                .iter()
+                .any(|bytes| data.starts_with(bytes.as_slice())),
         }
     }
 }
@@ -91,13 +80,19 @@ impl ByteMatcher {
 /// A byte pattern to search for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
-    matchers: Vec<ByteMatcher>,
+    matchers: Vec<Matcher>,
+    len: usize,
 }
 
 impl Pattern {
+    fn new(matchers: Vec<Matcher>) -> Self {
+        let len = matchers.iter().map(Matcher::len).sum();
+        Self { matchers, len }
+    }
+
     /// The pattern length in bytes.
     pub fn len(&self) -> usize {
-        self.matchers.len()
+        self.len
     }
 
     /// The bytes of the pattern if every byte must match exactly.
@@ -105,17 +100,20 @@ impl Pattern {
         self.matchers
             .iter()
             .map(|matcher| match matcher {
-                ByteMatcher::Exact(value) => Some(*value),
+                Matcher::Exact(value) => Some(*value),
                 _ => None,
             })
             .collect()
     }
 
-    fn matches_at(&self, data: &[u8], position: usize) -> bool {
-        self.matchers
-            .iter()
-            .zip(&data[position..])
-            .all(|(matcher, byte)| matcher.matches(*byte))
+    fn matches_at(&self, data: &[u8], mut position: usize) -> bool {
+        for matcher in &self.matchers {
+            if !matcher.matches(&data[position..]) {
+                return false;
+            }
+            position += matcher.len();
+        }
+        true
     }
 
     /// Finds every match in `data`, calling `found` with each start position in order.
@@ -152,32 +150,40 @@ impl SearchQuery {
             Self::Text {
                 text,
                 encoding,
+                big_endian,
                 ignore_case,
-            } => encode_text(text, *encoding, *ignore_case)?,
+            } => encode_text(text, *encoding, *big_endian, *ignore_case)?,
             Self::Number {
                 text,
                 kind,
                 big_endian,
-            } => encode_number(text, *kind, *big_endian)?
+            } => encode_value(*kind, text, *big_endian)
+                .map_err(|reason| {
+                    format!(
+                        "'{}' is not a valid {kind:?} value ({reason:?})",
+                        text.trim()
+                    )
+                })?
                 .into_iter()
-                .map(ByteMatcher::Exact)
+                .map(Matcher::Exact)
                 .collect(),
         };
 
-        if matchers.is_empty() {
+        let pattern = Pattern::new(matchers);
+        if pattern.len() == 0 {
             return Err("The search pattern is empty".to_string());
         }
-        if matchers.len() > MAX_PATTERN_LENGTH {
+        if pattern.len() > MAX_PATTERN_LENGTH {
             return Err(format!(
                 "The search pattern is longer than {MAX_PATTERN_LENGTH} bytes"
             ));
         }
-        Ok(Pattern { matchers })
+        Ok(pattern)
     }
 }
 
 /// Parses hex bytes. Whitespace is ignored; `?` is a wildcard nibble.
-fn parse_hex(text: &str) -> Result<Vec<ByteMatcher>, String> {
+fn parse_hex(text: &str) -> Result<Vec<Matcher>, String> {
     let digits: Vec<char> = text
         .trim()
         .trim_start_matches("0x")
@@ -201,8 +207,8 @@ fn parse_hex(text: &str) -> Result<Vec<ByteMatcher>, String> {
                 }
             };
             match (nibble(pair[0])?, nibble(pair[1])?) {
-                (Some(high), Some(low)) => Ok(ByteMatcher::Exact(high << 4 | low)),
-                (high, low) => Ok(ByteMatcher::Masked {
+                (Some(high), Some(low)) => Ok(Matcher::Exact(high << 4 | low)),
+                (high, low) => Ok(Matcher::Masked {
                     value: high.unwrap_or(0) << 4 | low.unwrap_or(0),
                     mask: if high.is_some() { 0xf0 } else { 0 }
                         | if low.is_some() { 0x0f } else { 0 },
@@ -212,113 +218,44 @@ fn parse_hex(text: &str) -> Result<Vec<ByteMatcher>, String> {
         .collect()
 }
 
-/// Encodes text; with `ignore_case`, bytes of ASCII letters match either case.
-fn encode_text(
-    text: &str,
-    encoding: TextEncoding,
-    ignore_case: bool,
-) -> Result<Vec<ByteMatcher>, String> {
-    let mut matchers = Vec::new();
-    for c in text.chars() {
-        let fold = ignore_case && c.is_ascii_alphabetic();
-        let unit = |value: u8| {
-            if fold && value.is_ascii_alphabetic() {
-                ByteMatcher::AsciiFold(value.to_ascii_lowercase())
-            } else {
-                ByteMatcher::Exact(value)
-            }
-        };
-        let code = c as u32;
-        let bytes: Vec<u8> = match encoding {
-            TextEncoding::Ascii => {
-                if !c.is_ascii() {
-                    return Err(format!("'{c}' is not an ASCII character"));
-                }
-                vec![c as u8]
-            }
-            TextEncoding::Utf8 => c.to_string().into_bytes(),
-            TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
-                let mut units = [0u16; 2];
-                c.encode_utf16(&mut units)
-                    .iter()
-                    .flat_map(|u| {
-                        if encoding == TextEncoding::Utf16Le {
-                            u.to_le_bytes()
-                        } else {
-                            u.to_be_bytes()
-                        }
-                    })
-                    .collect()
-            }
-            TextEncoding::Utf32Le => code.to_le_bytes().to_vec(),
-            TextEncoding::Utf32Be => code.to_be_bytes().to_vec(),
-        };
-        matchers.extend(bytes.into_iter().map(unit));
-    }
-    Ok(matchers)
+/// The single character a case mapping gives, if it gives exactly one.
+fn single_char(mut chars: impl Iterator<Item = char>) -> Option<char> {
+    let c = chars.next()?;
+    chars.next().is_none().then_some(c)
 }
 
-/// Encodes a number of the given type and byte order.
-fn encode_number(text: &str, kind: NumberKind, big_endian: bool) -> Result<Vec<u8>, String> {
-    let text = text.trim();
-    let invalid = || format!("'{text}' is not a valid {kind:?} value");
-
-    // Integers may be written in hex with a 0x prefix (also after a minus sign).
-    let parse_integer = || -> Result<i128, String> {
-        let (negative, digits) = match text.strip_prefix('-') {
-            Some(rest) => (true, rest),
-            None => (false, text),
-        };
-        let value = match digits
-            .strip_prefix("0x")
-            .or_else(|| digits.strip_prefix("0X"))
-        {
-            Some(hex) => i128::from_str_radix(hex, 16),
-            None => digits.parse::<i128>(),
+/// Encodes text. With `ignore_case`, a character also matches its lower and upper case forms that
+/// the encoding has and that encode to as many bytes; others are matched as typed.
+fn encode_text(
+    text: &str,
+    encoding: TextInspectorEncoding,
+    big_endian: bool,
+    ignore_case: bool,
+) -> Result<Vec<Matcher>, String> {
+    let encoder = CharEncoder::new(encoding, big_endian);
+    let mut matchers = Vec::new();
+    for c in text.chars() {
+        let bytes = encoder
+            .encode(c)
+            .ok_or_else(|| format!("'{c}' can't be written in the {encoding:?} encoding"))?;
+        let mut alternatives = vec![bytes.clone()];
+        if ignore_case {
+            let cases = [single_char(c.to_lowercase()), single_char(c.to_uppercase())];
+            for other in cases.into_iter().flatten() {
+                if let Some(other_bytes) = encoder.encode(other) {
+                    if other_bytes.len() == bytes.len() && !alternatives.contains(&other_bytes) {
+                        alternatives.push(other_bytes);
+                    }
+                }
+            }
         }
-        .map_err(|_| invalid())?;
-        Ok(if negative { -value } else { value })
-    };
-
-    macro_rules! integer {
-        ($type:ty) => {{
-            let value = <$type>::try_from(parse_integer()?).map_err(|_| {
-                format!(
-                    "'{text}' is out of range for {kind:?} ({} to {})",
-                    <$type>::MIN,
-                    <$type>::MAX
-                )
-            })?;
-            if big_endian {
-                value.to_be_bytes().to_vec()
-            } else {
-                value.to_le_bytes().to_vec()
-            }
-        }};
+        if alternatives.len() == 1 {
+            matchers.extend(bytes.into_iter().map(Matcher::Exact));
+        } else {
+            matchers.push(Matcher::OneOf(alternatives));
+        }
     }
-    macro_rules! float {
-        ($type:ty) => {{
-            let value: $type = text.parse().map_err(|_| invalid())?;
-            if big_endian {
-                value.to_be_bytes().to_vec()
-            } else {
-                value.to_le_bytes().to_vec()
-            }
-        }};
-    }
-
-    Ok(match kind {
-        NumberKind::U8 => integer!(u8),
-        NumberKind::I8 => integer!(i8),
-        NumberKind::U16 => integer!(u16),
-        NumberKind::I16 => integer!(i16),
-        NumberKind::U32 => integer!(u32),
-        NumberKind::I32 => integer!(i32),
-        NumberKind::U64 => integer!(u64),
-        NumberKind::I64 => integer!(i64),
-        NumberKind::F32 => float!(f32),
-        NumberKind::F64 => float!(f64),
-    })
+    Ok(matchers)
 }
 
 /// Which matches a search looks for.
@@ -502,14 +439,14 @@ mod tests {
     fn hex_patterns_with_wildcards() {
         assert_eq!(
             hex("48 65").matchers,
-            vec![ByteMatcher::Exact(0x48), ByteMatcher::Exact(0x65)]
+            vec![Matcher::Exact(0x48), Matcher::Exact(0x65)]
         );
         assert_eq!(hex("0x4865"), hex("48 65"));
         assert_eq!(
             hex("?? 4?").matchers,
             vec![
-                ByteMatcher::Masked { value: 0, mask: 0 },
-                ByteMatcher::Masked {
+                Matcher::Masked { value: 0, mask: 0 },
+                Matcher::Masked {
                     value: 0x40,
                     mask: 0xf0
                 }
@@ -520,40 +457,101 @@ mod tests {
         assert!(SearchQuery::Hex { text: " ".into() }.to_pattern().is_err());
     }
 
+    fn text(
+        text: &str,
+        encoding: TextInspectorEncoding,
+        big_endian: bool,
+    ) -> Result<Pattern, String> {
+        SearchQuery::Text {
+            text: text.into(),
+            encoding,
+            big_endian,
+            ignore_case: false,
+        }
+        .to_pattern()
+    }
+
     #[test]
     fn text_in_encodings() {
-        let pattern = |text: &str, encoding| {
-            SearchQuery::Text {
-                text: text.into(),
+        use TextInspectorEncoding::*;
+        let bytes = |p: Result<Pattern, String>| p.unwrap().exact_bytes().unwrap();
+
+        assert_eq!(bytes(text("Hi", Ascii, false)), b"Hi");
+        assert_eq!(bytes(text("é", Utf8, false)), [0xc3, 0xa9]);
+        assert_eq!(bytes(text("A", Utf16, false)), [0x41, 0]);
+        assert_eq!(bytes(text("A", Utf16, true)), [0, 0x41]);
+        assert_eq!(bytes(text("😀", Utf16, false)), [0x3d, 0xd8, 0x00, 0xde]);
+        assert_eq!(bytes(text("😀", Utf16, true)), [0xd8, 0x3d, 0xde, 0x00]);
+        assert_eq!(bytes(text("A", Utf32, true)), [0, 0, 0, 0x41]);
+        assert_eq!(bytes(text("A", Utf32, false)), [0x41, 0, 0, 0]);
+        assert!(text("é", Ascii, false).is_err());
+        // The byte order applies only to UTF-16 and UTF-32.
+        assert_eq!(bytes(text("Hi", Utf8, true)), b"Hi");
+    }
+
+    #[test]
+    fn text_in_single_byte_encodings() {
+        use TextInspectorEncoding::*;
+        let bytes = |p: Result<Pattern, String>| p.unwrap().exact_bytes().unwrap();
+
+        assert_eq!(bytes(text("é", Latin1, false)), [0xe9]);
+        assert_eq!(bytes(text("€", Windows1252, false)), [0x80]);
+        assert_eq!(bytes(text("€", Iso8859_15, false)), [0xa4]);
+        assert!(text("€", Latin1, false).is_err());
+        assert_eq!(bytes(text("Да", Windows1251, false)), [0xc4, 0xe0]);
+        assert_eq!(bytes(text("Да", Koi8R, false)), [0xe4, 0xc1]);
+        assert_eq!(bytes(text("Ω", Iso8859_7, false)), [0xd9]);
+        assert_eq!(bytes(text("é", Macintosh, false)), [0x8e]);
+        assert_eq!(bytes(text("Hi 1", Ibm037, false)), [0xc8, 0x89, 0x40, 0xf1]);
+        assert!(text("😀", Windows1250, false).is_err());
+    }
+
+    #[test]
+    fn ignore_case_in_other_encodings() {
+        let find = |query: &str, encoding, data: &[u8]| {
+            let pattern = SearchQuery::Text {
+                text: query.into(),
                 encoding,
-                ignore_case: false,
+                big_endian: false,
+                ignore_case: true,
             }
             .to_pattern()
+            .unwrap();
+            run(&pattern, data, 0, SearchDirection::All, 10).matches
         };
-        let bytes = |p: Pattern| p.exact_bytes().unwrap();
 
-        assert_eq!(bytes(pattern("Hi", TextEncoding::Ascii).unwrap()), b"Hi");
+        // Non-ASCII letters fold too.
         assert_eq!(
-            bytes(pattern("é", TextEncoding::Utf8).unwrap()),
-            [0xc3, 0xa9]
+            find("ä", TextInspectorEncoding::Latin1, b"x\xc4 \xe4"),
+            vec![1, 3]
         );
+        // EBCDIC letters fold by character, not by ASCII byte values.
         assert_eq!(
-            bytes(pattern("A", TextEncoding::Utf16Le).unwrap()),
-            [0x41, 0]
+            find("a", TextInspectorEncoding::Ibm037, &[0xc1, 0x81, 0x41]),
+            vec![0, 1]
         );
+        // UTF-8: Ω (ce a9) and ω (cf 89) differ in both bytes; mixed bytes (ce 89 is Ή) don't match.
+        let data = "Ω ω Ή".as_bytes();
+        assert_eq!(find("ω", TextInspectorEncoding::Utf8, data), vec![0, 3]);
+        // UTF-16: Д is 14 04 and д 34 04.
         assert_eq!(
-            bytes(pattern("A", TextEncoding::Utf16Be).unwrap()),
-            [0, 0x41]
+            find(
+                "д",
+                TextInspectorEncoding::Utf16,
+                &[0x14, 0x04, 0x34, 0x04, 0x14, 0x05]
+            ),
+            vec![0, 2]
         );
-        assert_eq!(
-            bytes(pattern("😀", TextEncoding::Utf16Le).unwrap()),
-            [0x3d, 0xd8, 0x00, 0xde]
-        );
-        assert_eq!(
-            bytes(pattern("A", TextEncoding::Utf32Be).unwrap()),
-            [0, 0, 0, 0x41]
-        );
-        assert!(pattern("é", TextEncoding::Ascii).is_err());
+        // The pattern length counts the bytes of every case alternative once.
+        let pattern = SearchQuery::Text {
+            text: "aä".into(),
+            encoding: TextInspectorEncoding::Utf8,
+            big_endian: false,
+            ignore_case: true,
+        }
+        .to_pattern()
+        .unwrap();
+        assert_eq!(pattern.len(), 3);
     }
 
     #[test]
@@ -568,24 +566,62 @@ mod tests {
             .map(|p| p.exact_bytes().unwrap())
         };
 
-        assert_eq!(number("258", NumberKind::U16, false).unwrap(), [2, 1]);
-        assert_eq!(number("258", NumberKind::U16, true).unwrap(), [1, 2]);
-        assert_eq!(number("0x0102", NumberKind::U16, true).unwrap(), [1, 2]);
-        assert_eq!(number("-1", NumberKind::I32, false).unwrap(), [0xff; 4]);
+        use EditableType::*;
+        assert_eq!(number("258", U16, false).unwrap(), [2, 1]);
+        assert_eq!(number("258", U16, true).unwrap(), [1, 2]);
+        assert_eq!(number("0x0102", U16, true).unwrap(), [1, 2]);
+        assert_eq!(number("-1", I32, false).unwrap(), [0xff; 4]);
+        assert_eq!(number("1.5", F32, false).unwrap(), 1.5f32.to_le_bytes());
+        assert!(number("256", U8, false).is_err());
+        assert!(number("-1", U32, false).is_err());
+        assert!(number("abc", F64, false).is_err());
+    }
+
+    #[test]
+    fn data_inspector_types() {
+        let number = |text: &str, kind, big_endian| {
+            SearchQuery::Number {
+                text: text.into(),
+                kind,
+                big_endian,
+            }
+            .to_pattern()
+            .map(|p| p.exact_bytes().unwrap())
+        };
+
+        use EditableType::*;
+        assert_eq!(number("0x010203", U24, false).unwrap(), [3, 2, 1]);
+        assert_eq!(number("-2", I24, true).unwrap(), [0xff, 0xff, 0xfe]);
+        assert_eq!(number("1", U128, true).unwrap()[15], 1);
         assert_eq!(
-            number("1.5", NumberKind::F32, false).unwrap(),
-            1.5f32.to_le_bytes()
+            number("624485", Uleb128, false).unwrap(),
+            [0xe5, 0x8e, 0x26]
         );
-        assert!(number("256", NumberKind::U8, false).is_err());
-        assert!(number("-1", NumberKind::U32, false).is_err());
-        assert!(number("abc", NumberKind::F64, false).is_err());
+        assert_eq!(
+            number("-123456", Sleb128, false).unwrap(),
+            [0xc0, 0xbb, 0x78]
+        );
+        assert_eq!(number("1", F16, false).unwrap(), [0x00, 0x3c]);
+        assert_eq!(number("1", Bf16, true).unwrap(), [0x3f, 0x80]);
+        assert_eq!(number("0100 0001", Binary, false).unwrap(), [0x41]);
+        assert_eq!(number("101", Octal, false).unwrap(), [0x41]);
+        assert_eq!(
+            number("{00112233-4455-6677-8899-aabbccddeeff}", Guid, false).unwrap(),
+            [
+                0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+                0xee, 0xff
+            ]
+        );
+        assert!(number("1e10", F16, false).is_err());
+        assert!(number("not a guid", Guid, false).is_err());
     }
 
     #[test]
     fn ignore_case_folds_ascii_letters() {
         let pattern = SearchQuery::Text {
             text: "Ab1".into(),
-            encoding: TextEncoding::Ascii,
+            encoding: TextInspectorEncoding::Ascii,
+            big_endian: false,
             ignore_case: true,
         }
         .to_pattern()
@@ -736,18 +772,21 @@ mod tests {
             }
         );
         assert_eq!(
-            query(r#"{"type":"text","text":"Hi","encoding":"utf16Le","ignoreCase":true}"#),
+            query(
+                r#"{"type":"text","text":"Hi","encoding":"utf-16","bigEndian":false,"ignoreCase":true}"#
+            ),
             SearchQuery::Text {
                 text: "Hi".into(),
-                encoding: TextEncoding::Utf16Le,
+                encoding: TextInspectorEncoding::Utf16,
+                big_endian: false,
                 ignore_case: true,
             }
         );
         assert_eq!(
-            query(r#"{"type":"number","text":"1","kind":"f64","bigEndian":true}"#),
+            query(r#"{"type":"number","text":"1","kind":"bf16","bigEndian":true}"#),
             SearchQuery::Number {
                 text: "1".into(),
-                kind: NumberKind::F64,
+                kind: EditableType::Bf16,
                 big_endian: true,
             }
         );
@@ -799,24 +838,25 @@ mod tests {
             .map(|p| p.exact_bytes().unwrap())
         };
 
-        assert_eq!(number("-128", NumberKind::I8).unwrap(), [0x80]);
-        assert!(number("-129", NumberKind::I8).is_err());
-        assert_eq!(number("-0x80", NumberKind::I8).unwrap(), [0x80]);
-        assert_eq!(number("0XFF", NumberKind::U8).unwrap(), [0xff]);
+        assert_eq!(number("-128", EditableType::I8).unwrap(), [0x80]);
+        assert!(number("-129", EditableType::I8).is_err());
+        assert_eq!(number("-0x80", EditableType::I8).unwrap(), [0x80]);
+        assert_eq!(number("0XFF", EditableType::U8).unwrap(), [0xff]);
         assert_eq!(
-            number("18446744073709551615", NumberKind::U64).unwrap(),
+            number("18446744073709551615", EditableType::U64).unwrap(),
             [0xff; 8]
         );
-        assert!(number("18446744073709551616", NumberKind::U64).is_err());
-        assert!(number("", NumberKind::U16).is_err());
-        assert!(number("1.5", NumberKind::U32).is_err());
+        assert!(number("18446744073709551616", EditableType::U64).is_err());
+        assert!(number("", EditableType::U16).is_err());
+        assert!(number("1.5", EditableType::U32).is_err());
     }
 
     #[test]
     fn empty_text_is_an_error() {
         let query = SearchQuery::Text {
             text: String::new(),
-            encoding: TextEncoding::Utf8,
+            encoding: TextInspectorEncoding::Utf8,
+            big_endian: false,
             ignore_case: false,
         };
         assert!(query.to_pattern().is_err());

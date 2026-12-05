@@ -14,6 +14,8 @@ type DataTypePickerProps = {
     hidden: readonly DataType[];
     /** Occurs when the user changes the shown types. */
     onChange: (hidden: DataType[]) => void;
+    /** The largest height of the type list in pixels; it scrolls beyond that. */
+    maxHeight?: number;
 } & CommonProps;
 
 /** The type groups; they don't change. */
@@ -28,6 +30,7 @@ let DataTypePicker = ({
     className, //
     hidden,
     onChange,
+    maxHeight,
 }: DataTypePickerProps) => {
     const { translate } = useTranslate();
     const hiddenSet = new Set(hidden);
@@ -39,20 +42,22 @@ let DataTypePicker = ({
 
     return (
         <div className={classNames(DataTypePicker.name, className)}>
-            {groups.map(({ group, labelKey, types }) => (
-                <div key={group} className="DataTypeGroup">
-                    <div className="DataTypeGroupLabel">{translate(labelKey)}</div>
-                    {types.map(type => (
-                        <Checkbox
-                            key={type}
-                            checked={!hiddenSet.has(type)}
-                            onChange={e => toggle(type, e.target.checked)}
-                        >
-                            {dataTypeLabel(type, translate)}
-                        </Checkbox>
-                    ))}
-                </div>
-            ))}
+            <div className="DataTypeGroups" style={{ maxHeight }}>
+                {groups.map(({ group, labelKey, types }) => (
+                    <div key={group} className="DataTypeGroup">
+                        <div className="DataTypeGroupLabel">{translate(labelKey)}</div>
+                        {types.map(type => (
+                            <Checkbox
+                                key={type}
+                                checked={!hiddenSet.has(type)}
+                                onChange={e => toggle(type, e.target.checked)}
+                            >
+                                {dataTypeLabel(type, translate)}
+                            </Checkbox>
+                        ))}
+                    </div>
+                ))}
+            </div>
             <div className="DataTypeButtons">
                 <Button size="small" onClick={() => onChange([])}>
                     {translate("showAllTypes")}
@@ -66,12 +71,18 @@ let DataTypePicker = ({
 };
 
 DataTypePicker = styled(DataTypePicker)`
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    gap: 8px 24px;
-    // Scroll in a small window instead of running past its edge.
-    max-height: 70vh;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    .DataTypeGroups {
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        gap: 8px 24px;
+        // Scroll in a small window instead of running past its edge; the buttons stay visible.
+        max-height: 70vh;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
     .DataTypeGroup {
         display: flex;
         flex-direction: column;
@@ -81,7 +92,6 @@ DataTypePicker = styled(DataTypePicker)`
         margin-bottom: 2px;
     }
     .DataTypeButtons {
-        grid-column: 1 / -1;
         display: flex;
         gap: 8px;
     }

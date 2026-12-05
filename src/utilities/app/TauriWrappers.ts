@@ -344,22 +344,18 @@ const takePendingOpenFiles = () => invokeCommand<string[]>("take_pending_open_fi
 const onOpenFilesRequested = (callback: () => void): Promise<UnlistenFn> =>
     listen("open-files-requested", () => callback());
 
-/** A text encoding for text searches. */
-type TextEncoding = "ascii" | "utf8" | "utf16Le" | "utf16Be" | "utf32Le" | "utf32Be";
-
-/** A number type for number searches. */
-type NumberKind = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "u64" | "i64" | "f32" | "f64";
-
 /**
  * What to search for.
  * - `hex`: bytes such as `48 65 6c`; `??` matches any byte and `4?` any low nibble.
- * - `text`: text in an encoding; `ignoreCase` folds ASCII letters only.
- * - `number`: a number of a type and byte order; integers may be written in hex with `0x`.
+ * - `text`: text in a text inspector encoding; `bigEndian` applies to UTF-16 and UTF-32. With `ignoreCase`,
+ *   a letter also matches its other case when that encodes to as many bytes.
+ * - `number`: a value of a data inspector type, written as the data inspector's editor accepts it (see
+ *   {@link encodeValue}).
  */
 type SearchQuery =
     | { type: "hex"; text: string }
-    | { type: "text"; text: string; encoding: TextEncoding; ignoreCase: boolean }
-    | { type: "number"; text: string; kind: NumberKind; bigEndian: boolean };
+    | { type: "text"; text: string; encoding: TextInspectorEncoding; bigEndian: boolean; ignoreCase: boolean }
+    | { type: "number"; text: string; kind: EditableDataType; bigEndian: boolean };
 
 /**
  * Which matches to look for: `next` is the first match at or after the offset, `previous` the last
@@ -415,7 +411,6 @@ export type {
     EncodedValue,
     EncodeError,
     InspectedValue,
-    NumberKind,
     RecentFile,
     SaveOutcome,
     SearchDirection,
@@ -423,7 +418,6 @@ export type {
     SearchQuery,
     SearchResult,
     TextCell,
-    TextEncoding,
     TextInspectorEncoding,
     UndoResult,
 };

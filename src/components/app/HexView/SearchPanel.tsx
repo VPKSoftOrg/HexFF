@@ -5,15 +5,24 @@ import { styled } from "styled-components";
 import { useTranslate } from "../../../localization/Localization";
 import {
     cancelSearch,
-    type NumberKind,
+    type EditableDataType,
+    encodeValue,
     onSearchProgress,
     type SearchDirection,
     type SearchQuery,
     type SearchResult,
     searchDocument,
-    type TextEncoding,
+    type TextInspectorEncoding,
 } from "../../../utilities/app/TauriWrappers";
 import type { CommonProps } from "../../Types";
+import {
+    dataTypeLabel,
+    encodeErrorMessage,
+    encodingUnit,
+    isOrderedDataType,
+    SEARCH_DATA_TYPES,
+    TEXT_ENCODINGS,
+} from "../DataInspectors/InspectorSettings";
 import { formatOffset } from "./HexNavigation";
 
 /** A request from the hex view: focus the search box or search again. */
@@ -48,17 +57,7 @@ type SearchPanelProps = {
 
 type SearchFormat = "hex" | "text" | "number";
 
-const encodingOptions: { value: TextEncoding; label: string }[] = [
-    { value: "ascii", label: "ASCII" },
-    { value: "utf8", label: "UTF-8" },
-    { value: "utf16Le", label: "UTF-16 LE" },
-    { value: "utf16Be", label: "UTF-16 BE" },
-    { value: "utf32Le", label: "UTF-32 LE" },
-    { value: "utf32Be", label: "UTF-32 BE" },
-];
-
-const numberKinds: NumberKind[] = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "f32", "f64"];
-const numberOptions = numberKinds.map(kind => ({ value: kind, label: kind }));
+const encodingOptions = TEXT_ENCODINGS.map(({ value, label }) => ({ value, label }));
 
 /** The most matches the result list shows; the rest are still highlighted. */
 const MAX_LISTED_RESULTS = 1000;
@@ -66,7 +65,8 @@ const MAX_LISTED_RESULTS = 1000;
 let nextSearchId = 1;
 
 /**
- * A panel to search the document for hex bytes, text or numbers.
+ * A panel to search the document for hex bytes, text in the text inspector's encodings, or values of the
+ * data inspector's types.
  * @param param0 The component props: {@link SearchPanelProps}.
  * @returns A component.
  */
@@ -85,15 +85,20 @@ let SearchPanel = ({
     const { translate } = useTranslate();
     const [format, setFormat] = React.useState<SearchFormat>("hex");
     const [text, setText] = React.useState("");
-    const [encoding, setEncoding] = React.useState<TextEncoding>("utf8");
+    const [encoding, setEncoding] = React.useState<TextInspectorEncoding>("utf-8");
     const [ignoreCase, setIgnoreCase] = React.useState(false);
-    const [numberKind, setNumberKind] = React.useState<NumberKind>("u32");
+    const [numberKind, setNumberKind] = React.useState<EditableDataType>("u32");
     const [bigEndian, setBigEndian] = React.useState(false);
     const [runningSearch, setRunningSearch] = React.useState<number | null>(null);
     const [progress, setProgress] = React.useState(0);
     const [status, setStatus] = React.useState<string | null>(null);
     const [results, setResults] = React.useState<SearchResult | null>(null);
     const inputRef = React.useRef<InputRef>(null);
+
+    const numberOptions = React.useMemo(
+        () => SEARCH_DATA_TYPES.map(type => ({ value: type, label: dataTypeLabel(type, translate) })),
+        [translate]
+    );
     const lastRequestSeq = React.useRef(request?.seq);
     const runningRef = React.useRef<number | null>(null);
 
@@ -122,7 +127,7 @@ let SearchPanel = ({
                 return { type: "hex", text };
             }
             case "text": {
-                return { type: "text", text, encoding, ignoreCase };
+                return { type: "text", text, encoding, bigEndian, ignoreCase };
             }
             case "number": {
                 return { type: "number", text, kind: numberKind, bigEndian };
@@ -136,6 +141,22 @@ let SearchPanel = ({
         setResults(null);
         onMatchesChange(null);
     }, [query]);
+
+    /**
+     * Checks that a value search's text is a valid value of its type, showing why when it isn't.
+     * @returns `true` if the search can run.
+     */
+    const validate = React.useCallback(async () => {
+        if (query.type !== "number") {
+            return true;
+        }
+        const encoded = await encodeValue(query.kind, query.text, query.bigEndian);
+        if (encoded.status === "invalid") {
+            setStatus(encodeErrorMessage(encoded.reason, translate));
+            return false;
+        }
+        return true;
+    }, [query, translate]);
 
     /** Runs one search and keeps track of it so it can be cancelled. */
     const runSearch = React.useCallback(
@@ -162,6 +183,9 @@ let SearchPanel = ({
             }
             setStatus(null);
             try {
+                if (!(await validate())) {
+                    return;
+                }
                 const from = direction === "next" ? searchFrom + (hasSelection ? 1 : 0) : searchFrom;
                 let result = await runSearch(from, direction);
                 if (result.cancelled) {
@@ -185,7 +209,7 @@ let SearchPanel = ({
                 onError(error);
             }
         },
-        [fileSize, hasSelection, onError, onFound, runSearch, searchFrom, text, translate]
+        [fileSize, hasSelection, onError, onFound, runSearch, searchFrom, text, translate, validate]
     );
 
     const findAll = React.useCallback(async () => {
@@ -194,6 +218,9 @@ let SearchPanel = ({
         }
         setStatus(null);
         try {
+            if (!(await validate())) {
+                return;
+            }
             const result = await runSearch(0, "all");
             setResults(result);
             onMatchesChange({ offsets: result.matches, length: result.matchLength });
@@ -205,7 +232,7 @@ let SearchPanel = ({
         } catch (error) {
             onError(error);
         }
-    }, [onError, onFound, onMatchesChange, runSearch, text, translate]);
+    }, [onError, onFound, onMatchesChange, runSearch, text, translate, validate]);
 
     const onCancel = React.useCallback(() => {
         if (runningRef.current !== null) {
@@ -249,6 +276,14 @@ let SearchPanel = ({
               ? translate("searchNumberPlaceholder")
               : translate("searchTextPlaceholder");
 
+    /** The byte order switch, disabled for encodings and types without a byte order. */
+    const byteOrderSwitch = (enabled: boolean) => (
+        <span className={classNames("ByteOrder", { Disabled: !enabled })}>
+            {translate("bigEndian")}
+            <Switch className="Switch" size="small" checked={bigEndian} onChange={setBigEndian} disabled={!enabled} />
+        </span>
+    );
+
     const listedMatches = results?.matches.slice(0, MAX_LISTED_RESULTS) ?? [];
     const busy = runningSearch !== null;
 
@@ -276,11 +311,14 @@ let SearchPanel = ({
             {format === "text" && (
                 <div className="SearchOptions">
                     <Select
-                        className="SearchSelect"
+                        className="SearchEncoding"
+                        showSearch={{ optionFilterProp: "label" }}
+                        popupMatchSelectWidth={false}
                         value={encoding}
                         onChange={setEncoding}
                         options={encodingOptions}
                     />
+                    {byteOrderSwitch(encodingUnit(encoding) > 1)}
                     <Checkbox checked={ignoreCase} onChange={e => setIgnoreCase(e.target.checked)}>
                         {translate("ignoreCase")}
                     </Checkbox>
@@ -290,14 +328,12 @@ let SearchPanel = ({
                 <div className="SearchOptions">
                     <Select
                         className="SearchSelect"
+                        popupMatchSelectWidth={false}
                         value={numberKind}
                         onChange={setNumberKind}
                         options={numberOptions}
                     />
-                    <span>
-                        {translate("bigEndian")}
-                        <Switch className="Switch" checked={bigEndian} onChange={setBigEndian} />
-                    </span>
+                    {byteOrderSwitch(isOrderedDataType(numberKind))}
                 </div>
             )}
             <div className="SearchButtons">
@@ -353,10 +389,21 @@ SearchPanel = styled(SearchPanel)`
     .SearchOptions {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px 10px;
     }
     .SearchSelect {
         width: 140px;
+    }
+    .SearchEncoding {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .ByteOrder {
+        white-space: nowrap;
+    }
+    .ByteOrder.Disabled {
+        opacity: 0.5;
     }
     .SearchButtons {
         display: flex;
