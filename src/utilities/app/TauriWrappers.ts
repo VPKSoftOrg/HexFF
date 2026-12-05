@@ -390,6 +390,12 @@ const searchDocument = (id: number, searchId: number, query: SearchQuery, from: 
     invokeCommand<SearchResult>("search_document", { id, searchId, query, from, direction });
 
 /**
+ * Starts a watcher that relaunches the app once an update has been installed. Call it right before
+ * installing; on Windows installing exits the app, and the watcher starts the new version.
+ */
+const scheduleRelaunchAfterUpdate = () => invokeCommand<void>("schedule_relaunch_after_update");
+
+/**
  * Cancels a running search; it then returns the matches found so far.
  * @param searchId The search identifier.
  */
@@ -443,6 +449,7 @@ export {
     removeRecentFile,
     saveFile,
     saveFileAs,
+    scheduleRelaunchAfterUpdate,
     searchDocument,
     takePendingOpenFiles,
     undoEdit,

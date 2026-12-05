@@ -6,6 +6,14 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.11.1] - 2026-12-05
+
+### Fixed
+- Updater: the *Update* button in Help → About did nothing. It now downloads the update with a progress bar
+  (MB done / total); an *Install and restart* button then installs it, and the app starts again with the new
+  version. On Windows the installer exits the app, so a copy of the executable in the temporary folder waits
+  for the installer to replace the app and then starts it. Errors are shown as notifications.
+
 ## [0.11.0] - 2026-12-05
 
 ### Added

@@ -71,7 +71,7 @@ The app uses [Semantic Versioning](https://semver.org/); `CHANGELOG.md` lists th
 
 **Localization**: i18next with namespaces `ui`, `messages`, `settings` under `src/localization/{en,fi}/*.json`, registered in `src/localization/Localization.ts`. Use the `useTranslate` hook; keys are typed from the English JSON files, so add new keys to `en` (and `fi`).
 
-**Updater**: `tauri-plugin-updater` pulls `latest.json` from GitHub releases (`src/hooks/UseTauriUpdater.tsx`, config in `src-tauri/tauri.conf.json`).
+**Updater**: `tauri-plugin-updater` pulls `latest.json` from GitHub releases (`src/hooks/UseTauriUpdater.tsx`, config in `src-tauri/tauri.conf.json`). Help → About downloads the update with progress first (`Update.download`), then the user presses *Install and restart*. Keep the `Update` object in a ref (it is a native resource; passing its methods to `setState` calls them). On Windows `update.install()` starts the NSIS installer and exits the app at once, so nothing after it runs in the frontend, and the installer's own restart doesn't relaunch the app; it is turned off (`restartAfterInstall: false`) and the command `schedule_relaunch_after_update` (`src-tauri/src/relaunch.rs`) copies the exe to `%TEMP%\hexff_update_relauncher.exe` and starts it with `--relaunch-after-update` (handled first thing in `main.rs`, before Tauri and the single-instance plugin). That watcher waits for the app to exit and for the exe's modification time to change, then starts it; the copy has another name because the installer closes every running `hex_ff.exe`. Don't use a hidden PowerShell script for this: Windows security blocks it. On other platforms `relaunch()` (permission `process:allow-restart`) restarts the app.
 
 ## Conventions (enforced by `biome.json`)
 

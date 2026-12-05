@@ -20,6 +20,7 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "process:allow-exit",
+    "process:allow-restart",
     "updater:default",
     "dialog:default",
     "window-state:default"
