@@ -13,5 +13,15 @@
     "fileSaveFailed": "File save failed with message '{{error}}'.",
     "searchFailed": "Search failed with message '{{error}}'.",
     "valueCopied": "Copied: {{value}}",
-    "copyFailed": "Copy failed with message '{{error}}'."
+    "copyFailed": "Copy failed with message '{{error}}'.",
+    "valueEmpty": "Type a value.",
+    "valueInvalidNumber": "Not an integer. Type decimal digits, or hexadecimal, octal or binary digits after 0x, 0o or 0b.",
+    "valueOutOfRange": "Out of range; the value must be from {{min}} to {{max}}.",
+    "valueInvalidFloat": "Not a number. Use a decimal point, for example 1.5 or -2e-3.",
+    "valueFloatOutOfRange": "The number is too large for this type.",
+    "valueInvalidBinary": "Type one byte in binary, for example 0100 0001.",
+    "valueInvalidOctal": "Type one byte in octal, from 0 to 377.",
+    "valueOneCharacter": "Type one character, or an escape such as \\n or \\u{1F600}.",
+    "valueNotAscii": "Not an ASCII character.",
+    "valueInvalidGuid": "Not a GUID; type it as 00112233-4455-6677-8899-aabbccddeeff."
 }

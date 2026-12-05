@@ -88,5 +88,7 @@
     "defaultTypes": "Defaults",
     "clickToCopy": "Click to copy",
     "alignToCursor": "Align to cursor",
-    "alignToCursorHint": "Decode UTF-16 and UTF-32 starting at the cursor's offset, for text that doesn't start at an even offset."
+    "alignToCursorHint": "Decode UTF-16 and UTF-32 starting at the cursor's offset, for text that doesn't start at an even offset.",
+    "editValue": "Edit value",
+    "editValueHint": "Enter writes the value at the cursor, Esc cancels"
 }

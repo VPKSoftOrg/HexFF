@@ -5,6 +5,7 @@ use config::{get_app_config, set_app_config, AppConfig};
 use documents::{
     lock_document, Document, DocumentId, DocumentInfo, DocumentStore, SaveResult, MAX_READ_LENGTH,
 };
+use encode::{encode_value as encode_value_text, EditableType, EncodedValue};
 use inspect::{inspect_data as inspect_data_bytes, DataInPosition, DATA_INSPECTOR_LENGTH};
 use launch::{request_open, PendingOpens};
 use recent::{recent_files_path, RecentFile, RecentFiles};
@@ -19,6 +20,7 @@ use text::{decode_text, TextInspectorEncoding, TEXT_LOOKBACK};
 
 mod config;
 mod documents;
+mod encode;
 mod history;
 mod inspect;
 mod launch;
@@ -59,6 +61,7 @@ pub fn run() {
             read_range,
             inspect_data,
             inspect_text,
+            encode_value,
             edit_document,
             undo_edit,
             redo_edit,
@@ -196,6 +199,13 @@ async fn inspect_data(
 ) -> Result<DataInPosition, String> {
     let bytes = read_document(&store, id, offset, DATA_INSPECTOR_LENGTH).await?;
     Ok(inspect_data_bytes(&bytes, big_endian))
+}
+
+/// Encodes a value typed in the data inspector into bytes of `data_type` in one byte order, or tells
+/// why the text isn't a valid value.
+#[tauri::command]
+fn encode_value(data_type: EditableType, text: String, big_endian: bool) -> EncodedValue {
+    encode_value_text(data_type, &text, big_endian).into()
 }
 
 /// Decodes `length` bytes starting at `offset` as text in one encoding for the text inspector,

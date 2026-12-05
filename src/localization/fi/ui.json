@@ -88,5 +88,7 @@
     "defaultTypes": "Oletukset",
     "clickToCopy": "Kopioi napsauttamalla",
     "alignToCursor": "Tasaa kohdistimeen",
-    "alignToCursorHint": "Pura UTF-16 ja UTF-32 kohdistimen kohdasta alkaen, jos teksti ei ala parillisesta kohdasta."
+    "alignToCursorHint": "Pura UTF-16 ja UTF-32 kohdistimen kohdasta alkaen, jos teksti ei ala parillisesta kohdasta.",
+    "editValue": "Muokkaa arvoa",
+    "editValueHint": "Enter kirjoittaa arvon kohdistimen kohtaan, Esc peruuttaa"
 }

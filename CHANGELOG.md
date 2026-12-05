@@ -6,6 +6,15 @@ refactoring and maintenance raise the patch version.
 
 The versions before 0.8.1 were assigned afterwards from the git history; they were never released or tagged.
 
+## [0.10.0] - 2026-12-05
+
+### Added
+- Data inspector: edit a value with the pen button at the end of its row (shown on hover). Integers (decimal,
+  or hexadecimal, octal and binary with a `0x`, `0o` or `0b` prefix), floating point numbers, binary and octal
+  bytes, LEB128, characters (with escapes such as `\n`) and GUIDs can be edited. Enter writes the value at
+  the cursor in the chosen byte order (over the bytes at the cursor, or before them in insert mode) as one undo
+  step; Esc cancels. A value that isn't valid for the type, or doesn't fit in it, is refused with a message.
+
 ## [0.9.1] - 2026-12-05
 
 ### Changed
